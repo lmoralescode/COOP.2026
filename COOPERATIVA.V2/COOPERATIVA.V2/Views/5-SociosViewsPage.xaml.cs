@@ -1,17 +1,19 @@
-
 using COOPERATIVA.V2.Model;
+using COOPERATIVA.V2.Services;
 using COOPERATIVA.V2.ViewsModel;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace COOPERATIVA.V2.Views;
 
 public partial class SociosViewsPage : ContentPage
 {
     private readonly SociosViewsModel viewModel;
+    private readonly DatabaseService databaseService;
 
-    // Utilizar la misma colección del ViewModel.
     public static ObservableCollection<Socios> Socios =>
         SociosViewsModel.Socios;
 
@@ -21,24 +23,42 @@ public partial class SociosViewsPage : ContentPage
     {
         InitializeComponent();
 
+        databaseService = Application.Current?
+            .Handler?
+            .MauiContext?
+            .Services
+            .GetRequiredService<DatabaseService>()
+            ?? throw new InvalidOperationException(
+                "No se pudo obtener el servicio de SQLite.");
+
         viewModel = new SociosViewsModel();
 
-        // Mostrar los socios del ViewModel.
         ListaSocios.ItemsSource = viewModel.SociosFiltrados;
 
-        // Conectar el buscador.
         BuscarSocio.TextChanged += BuscarSocio_TextChanged;
-
-        CargarSocios();
     }
 
-    private void CargarSocios()
+    // CARGAR SOCIOS DESDE SQLITE
+    private async Task CargarSociosAsync()
     {
+        await databaseService.InitializeAsync();
+
+        var sociosGuardados =
+            await databaseService.ObtenerSociosAsync();
+
+        Socios.Clear();
+
+        foreach (var socio in sociosGuardados)
+        {
+            Socios.Add(socio);
+        }
+
         viewModel.Busqueda = BuscarSocio.Text ?? string.Empty;
 
         viewModel.CargarSocios();
     }
 
+    // BUSCADOR
     private void BuscarSocio_TextChanged(
         object? sender,
         TextChangedEventArgs e)
@@ -46,7 +66,7 @@ public partial class SociosViewsPage : ContentPage
         viewModel.Busqueda = e.NewTextValue ?? string.Empty;
     }
 
-    // REGISTRAR UN NUEVO SOCIO.
+    // REGISTRAR NUEVO SOCIO
     private async void OnNuevoSocioClicked(
         object sender,
         EventArgs e)
@@ -57,7 +77,7 @@ public partial class SociosViewsPage : ContentPage
             new RegistroViewsPage());
     }
 
-    // CONSULTAR O EDITAR UN SOCIO.
+    // EDITAR SOCIO
     private async void OnEditarSocioClicked(
         object sender,
         EventArgs e)
@@ -73,7 +93,8 @@ public partial class SociosViewsPage : ContentPage
         }
 
         string[] opciones = Socios
-            .Select(s => $"{s.Nombre} {s.Apellidos} - {s.Cedula}")
+            .Select(s =>
+                $"{s.Nombre} {s.Apellidos} - {s.Cedula}")
             .ToArray();
 
         string seleccion = await DisplayActionSheetAsync(
@@ -99,7 +120,7 @@ public partial class SociosViewsPage : ContentPage
             new RegistroViewsPage(SocioEnEdicion));
     }
 
-    // ELIMINAR SOCIO DIRECTAMENTE DESDE LA LISTA.
+    // ELIMINAR SOCIO
     private async void OnEliminarSocioClicked(
         object sender,
         EventArgs e)
@@ -110,32 +131,50 @@ public partial class SociosViewsPage : ContentPage
             return;
         }
 
-        // SOLICITAR CONFIRMACIÓN.
         bool confirmar = await DisplayAlertAsync(
             "Confirmar eliminación",
             $"¿Estás seguro de eliminar al socio {socio.Nombre} {socio.Apellidos}?",
             "Eliminar",
             "Cancelar");
 
-        // SI CANCELA, NO SE ELIMINA.
         if (!confirmar)
             return;
 
-        // ELIMINAR DE LA COLECCIÓN PRINCIPAL.
-        SociosViewsModel.EliminarSocio(socio);
+        try
+        {
+            await databaseService.EliminarSocioAsync(socio);
 
-        // MOSTRAR RESULTADO.
-        await DisplayAlertAsync(
-            "Operación exitosa",
-            "El socio se eliminó correctamente.",
-            "Aceptar");
+            SociosViewsModel.EliminarSocio(socio);
+
+            await DisplayAlertAsync(
+                "Operación exitosa",
+                "El socio se eliminó correctamente.",
+                "Aceptar");
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(
+                "Error",
+                $"No se pudo eliminar el socio.\n{ex.Message}",
+                "Aceptar");
+        }
     }
 
-    protected override void OnAppearing()
+    // CARGAR LOS DATOS CADA VEZ QUE SE ABRE LA PANTALLA
+    protected override async void OnAppearing()
     {
         base.OnAppearing();
 
-        // Actualizar la lista al regresar del formulario.
-        CargarSocios();
+        try
+        {
+            await CargarSociosAsync();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(
+                "Error de base de datos",
+                $"No se pudieron cargar los socios.\n{ex.Message}",
+                "Aceptar");
+        }
     }
 }

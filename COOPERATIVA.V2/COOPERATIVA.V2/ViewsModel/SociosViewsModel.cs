@@ -1,5 +1,4 @@
-﻿
-using COOPERATIVA.V2.Model;
+﻿using COOPERATIVA.V2.Model;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
@@ -11,35 +10,32 @@ namespace COOPERATIVA.V2.ViewsModel;
 
 public partial class SociosViewsModel : BaseViewsModel
 {
-    // COLECCIÓN PRINCIPAL COMPARTIDA EN MEMORIA.
+    // COLECCIÓN COMPARTIDA DE SOCIOS
     public static ObservableCollection<Socios> Socios { get; } = new();
 
-    // CAMPO DE BÚSQUEDA.
     [ObservableProperty]
     public partial string Busqueda { get; set; } = string.Empty;
 
-    // SOCIO SELECCIONADO.
     [ObservableProperty]
     public partial Socios? SocioSeleccionado { get; set; }
 
-    // COLECCIÓN QUE SE MUESTRA EN LA PANTALLA.
+    // COLECCIÓN QUE SE MUESTRA EN LA PANTALLA
     public ObservableCollection<Socios> SociosFiltrados { get; } = new();
 
     public SociosViewsModel()
     {
-        // DETECTAR CUANDO SE AGREGA O ELIMINA UN SOCIO.
         Socios.CollectionChanged += OnSociosCollectionChanged;
 
         CargarSocios();
     }
 
-    // ACTUALIZAR AUTOMÁTICAMENTE AL CAMBIAR LA BÚSQUEDA.
+    // ACTUALIZAR AL CAMBIAR EL TEXTO DEL BUSCADOR
     partial void OnBusquedaChanged(string value)
     {
         CargarSocios();
     }
 
-    // DETECTAR CAMBIOS EN LA COLECCIÓN PRINCIPAL.
+    // DETECTAR CAMBIOS EN LA COLECCIÓN
     private void OnSociosCollectionChanged(
         object? sender,
         NotifyCollectionChangedEventArgs e)
@@ -47,7 +43,7 @@ public partial class SociosViewsModel : BaseViewsModel
         CargarSocios();
     }
 
-    // CARGAR LOS SOCIOS Y APLICAR EL FILTRO.
+    // CARGAR Y FILTRAR LOS SOCIOS
     public void CargarSocios()
     {
         SociosFiltrados.Clear();
@@ -69,7 +65,7 @@ public partial class SociosViewsModel : BaseViewsModel
         }
     }
 
-    // AGREGAR UN SOCIO A LA COLECCIÓN PRINCIPAL.
+    // AGREGAR SOCIO A LA COLECCIÓN
     public static void AgregarSocio(Socios socio)
     {
         if (socio == null)
@@ -78,7 +74,7 @@ public partial class SociosViewsModel : BaseViewsModel
         Socios.Add(socio);
     }
 
-    // ELIMINAR UN SOCIO DE LA COLECCIÓN PRINCIPAL.
+    // ELIMINAR SOCIO DE LA COLECCIÓN
     public static void EliminarSocio(Socios socio)
     {
         if (socio == null)
@@ -87,7 +83,7 @@ public partial class SociosViewsModel : BaseViewsModel
         Socios.Remove(socio);
     }
 
-    // LIMPIAR EL BUSCADOR.
+    // LIMPIAR BUSCADOR
     [RelayCommand]
     private void LimpiarBusqueda()
     {

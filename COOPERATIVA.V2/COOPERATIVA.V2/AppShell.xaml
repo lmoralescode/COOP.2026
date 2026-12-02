@@ -7,7 +7,7 @@
     FlyoutBehavior="Disabled">
 
     <ShellContent
-        Route="IncioViewsPage"
+        Route="InicioViewsPage"
         ContentTemplate="{DataTemplate local:InicioViewsPage}" />
 
     <ShellContent

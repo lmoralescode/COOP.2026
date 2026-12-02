@@ -2,6 +2,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using COOPERATIVA.V2.Model;
+using COOPERATIVA.V2.Services;
+using SQLite;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -12,6 +14,8 @@ namespace COOPERATIVA.V2.ViewsModel;
 
 public partial class RegistroViewsModel : BaseViewsModel
 {
+    private readonly DatabaseService databaseService;
+
     [ObservableProperty] private string nombre = "";
     [ObservableProperty] private string apellidos = "";
     [ObservableProperty] private string cedula = "";
@@ -40,14 +44,17 @@ public partial class RegistroViewsModel : BaseViewsModel
     public string TextoBotonGuardar =>
         EsEdicion ? "Guardar cambios" : "Registrar socio";
 
-    // Evento para mostrar mensajes y regresar a la lista.
+    // EVENTOS PARA MOSTRAR MENSAJES DESDE LA PANTALLA
     public event Action<string>? SolicitarAlertaYRegreso;
-
-    // Evento para solicitar confirmación desde la pantalla.
+    public event Action<string>? SolicitarError;
     public event Func<Task<bool>>? SolicitarConfirmacionEliminar;
 
-    public RegistroViewsModel(Socios? socio = null)
+    public RegistroViewsModel(
+        DatabaseService databaseService,
+        Socios? socio = null)
     {
+        this.databaseService = databaseService;
+
         SocioEnEdicion = socio;
 
         if (socio != null)
@@ -74,7 +81,7 @@ public partial class RegistroViewsModel : BaseViewsModel
     }
 
     // VALIDACIONES DEL FORMULARIO
-    private bool Validar()
+    private async Task<bool> ValidarAsync()
     {
         ErrorNombre = "";
         ErrorApellidos = "";
@@ -107,18 +114,26 @@ public partial class RegistroViewsModel : BaseViewsModel
 
             valido = false;
         }
-        else if (SociosViewsModel.Socios.Any(s =>
-            s.Cedula == cedulaLimpia && s != SocioEnEdicion))
+        else
         {
-            ErrorCedula =
-                "Ya existe un socio registrado con esta cédula.";
+            bool existe = await databaseService.ExisteCedulaAsync(
+                cedulaLimpia,
+                SocioEnEdicion?.Id);
 
-            valido = false;
+            if (existe)
+            {
+                ErrorCedula =
+                    "Ya existe un socio registrado con esta cédula.";
+
+                valido = false;
+            }
         }
 
         if (string.IsNullOrWhiteSpace(Telefono))
         {
-            ErrorTelefono = "El teléfono del socio es obligatorio.";
+            ErrorTelefono =
+                "El teléfono del socio es obligatorio.";
+
             valido = false;
         }
 
@@ -127,109 +142,156 @@ public partial class RegistroViewsModel : BaseViewsModel
                 Correo.Trim(),
                 @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
         {
-            ErrorCorreo = "Introduce un correo electrónico válido.";
+            ErrorCorreo =
+                "Introduce un correo electrónico válido.";
+
             valido = false;
         }
 
         if (string.IsNullOrWhiteSpace(Clave))
         {
-            ErrorClave = "La clave de acceso es obligatoria.";
+            ErrorClave =
+                "La clave de acceso es obligatoria.";
+
             valido = false;
         }
         else if (Clave.Length < 6)
         {
-            ErrorClave = "La clave debe tener al menos 6 caracteres.";
+            ErrorClave =
+                "La clave debe tener al menos 6 caracteres.";
+
             valido = false;
         }
 
         return valido;
     }
 
-    // GUARDAR O ACTUALIZAR SOCIO
+    // GUARDAR O ACTUALIZAR SOCIO EN SQLITE
     [RelayCommand]
-    private void Guardar()
+    private async Task Guardar()
     {
-        if (!Validar())
-            return;
-
-        string nombreFinal = Capitalizar(Nombre);
-        string apellidosFinal = Capitalizar(Apellidos);
-
-        string mensaje;
-
-        if (SocioEnEdicion != null)
+        try
         {
-            // ACTUALIZAR SOCIO EXISTENTE
-            SocioEnEdicion.Nombre = nombreFinal;
-            SocioEnEdicion.Apellidos = apellidosFinal;
-            SocioEnEdicion.Cedula = Cedula.Trim();
-            SocioEnEdicion.Telefono = Telefono.Trim();
-            SocioEnEdicion.Direccion = Direccion.Trim();
-            SocioEnEdicion.Correo = Correo.Trim().ToLower();
-            SocioEnEdicion.Clave = Clave;
-            SocioEnEdicion.FechaNacimiento = FechaNacimiento;
+            if (!await ValidarAsync())
+                return;
 
-            mensaje =
-                "Los datos del socio se actualizaron correctamente.";
-        }
-        else
-        {
-            // REGISTRAR NUEVO SOCIO
-            var socio = new Socios
+            string nombreFinal = Capitalizar(Nombre);
+            string apellidosFinal = Capitalizar(Apellidos);
+            string cedulaFinal = Cedula.Trim();
+
+            string mensaje;
+
+            if (SocioEnEdicion != null)
             {
-                Id = SociosViewsModel.Socios.Count == 0
-                    ? 1
-                    : SociosViewsModel.Socios.Max(s => s.Id) + 1,
+                // ACTUALIZAR SOCIO EXISTENTE
+                SocioEnEdicion.Nombre = nombreFinal;
+                SocioEnEdicion.Apellidos = apellidosFinal;
+                SocioEnEdicion.Cedula = cedulaFinal;
+                SocioEnEdicion.Telefono = Telefono.Trim();
+                SocioEnEdicion.Direccion = Direccion.Trim();
+                SocioEnEdicion.Correo =
+                    Correo.Trim().ToLowerInvariant();
+                SocioEnEdicion.Clave = Clave;
+                SocioEnEdicion.FechaNacimiento = FechaNacimiento;
 
-                Nombre = nombreFinal,
-                Apellidos = apellidosFinal,
-                Cedula = Cedula.Trim(),
-                Telefono = Telefono.Trim(),
-                Direccion = Direccion.Trim(),
-                Correo = Correo.Trim().ToLower(),
-                Clave = Clave,
-                FechaNacimiento = FechaNacimiento,
-                FechaIngreso = DateTime.Today,
-                TipoSocio = "Regular",
-                Estado = "Activo"
-            };
+                await databaseService.ActualizarSocioAsync(
+                    SocioEnEdicion);
 
-            SociosViewsModel.AgregarSocio(socio);
+                mensaje =
+                    "Los datos del socio se actualizaron correctamente.";
+            }
+            else
+            {
+                // REGISTRAR NUEVO SOCIO
+                var socio = new Socios
+                {
+                    Nombre = nombreFinal,
+                    Apellidos = apellidosFinal,
+                    Cedula = cedulaFinal,
+                    Telefono = Telefono.Trim(),
+                    Direccion = Direccion.Trim(),
+                    Correo = Correo.Trim().ToLowerInvariant(),
+                    Clave = Clave,
+                    FechaNacimiento = FechaNacimiento,
+                    FechaIngreso = DateTime.Today,
+                    TipoSocio = "Regular",
+                    Estado = "Activo"
+                };
 
-            mensaje = "El socio se ha registrado correctamente.";
+                await databaseService.InsertarSocioAsync(socio);
+
+                // ACTUALIZAR LA COLECCIÓN COMPARTIDA
+                SociosViewsModel.AgregarSocio(socio);
+
+                mensaje =
+                    "El socio se ha registrado correctamente.";
+            }
+
+            SolicitarAlertaYRegreso?.Invoke(mensaje);
         }
+        catch (SQLiteException ex)
+        {
+            // CONTROL ADICIONAL DE CÉDULAS DUPLICADAS
+            if (ex.Message.Contains(
+                "UNIQUE constraint failed",
+                StringComparison.OrdinalIgnoreCase))
+            {
+                ErrorCedula =
+                    "Ya existe un socio registrado con esta cédula.";
 
-        SolicitarAlertaYRegreso?.Invoke(mensaje);
+                return;
+            }
+
+            SolicitarError?.Invoke(
+                $"No se pudo guardar el socio en la base de datos.\n{ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            SolicitarError?.Invoke(
+                $"Ocurrió un error al guardar el socio.\n{ex.Message}");
+        }
     }
 
-    // ELIMINAR SOCIO
+    // ELIMINAR SOCIO DE SQLITE
     [RelayCommand]
     private async Task Eliminar()
     {
         if (SocioEnEdicion == null)
             return;
 
-        // Solicitar confirmación desde RegistroViewsPage.
         if (SolicitarConfirmacionEliminar == null)
             return;
 
         bool confirmar =
             await SolicitarConfirmacionEliminar.Invoke();
 
-        // Si cancela, no se elimina.
         if (!confirmar)
             return;
 
-        // Eliminar de la colección principal.
-        bool eliminado =
-            SociosViewsModel.Socios.Remove(SocioEnEdicion);
+        try
+        {
+            int resultado =
+                await databaseService.EliminarSocioAsync(
+                    SocioEnEdicion);
 
-        if (!eliminado)
-            return;
+            if (resultado <= 0)
+            {
+                SolicitarError?.Invoke(
+                    "No se encontró el socio para eliminar.");
 
-        // Mostrar mensaje y regresar a la lista.
-        SolicitarAlertaYRegreso?.Invoke(
-            "El socio se eliminó correctamente.");
+                return;
+            }
+
+            SociosViewsModel.EliminarSocio(SocioEnEdicion);
+
+            SolicitarAlertaYRegreso?.Invoke(
+                "El socio se eliminó correctamente.");
+        }
+        catch (Exception ex)
+        {
+            SolicitarError?.Invoke(
+                $"No se pudo eliminar el socio.\n{ex.Message}");
+        }
     }
 
     // LIMPIAR FORMULARIO
