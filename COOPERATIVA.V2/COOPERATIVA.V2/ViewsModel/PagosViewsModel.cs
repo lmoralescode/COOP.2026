@@ -20,6 +20,11 @@ public partial class PagosViewsModel : BaseViewsModel
 
     // Historial que se muestra en el XAML.
     public ObservableCollection<Pagos> HistorialPagos { get; } = new();
+    public string ErrorPrestamo { get; private set; }
+    public object PrestamoSeleccionado { get; private set; }
+    public string NumeroPrestamoResumen { get; private set; }
+    public string SaldoPendienteResumen { get; private set; }
+    public string EstadoResumen { get; private set; }
 
     [ObservableProperty]
     private Prestamos? prestamoSeleccionado;
