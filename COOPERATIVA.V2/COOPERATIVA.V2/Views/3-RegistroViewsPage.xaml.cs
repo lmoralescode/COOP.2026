@@ -1,6 +1,8 @@
 
 using COOPERATIVA.V2.Model;
+using COOPERATIVA.V2.Services;
 using COOPERATIVA.V2.ViewsModel;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace COOPERATIVA.V2.Views;
 
@@ -12,7 +14,17 @@ public partial class RegistroViewsPage : ContentPage
     {
         InitializeComponent();
 
-        viewModel = new RegistroViewsModel(socio);
+        var databaseService = Application.Current?
+            .Handler?
+            .MauiContext?
+            .Services
+            .GetRequiredService<DatabaseService>()
+            ?? throw new InvalidOperationException(
+                "No se pudo obtener el servicio de SQLite.");
+
+        viewModel = new RegistroViewsModel(
+            databaseService,
+            socio);
 
         BindingContext = viewModel;
 
@@ -23,6 +35,10 @@ public partial class RegistroViewsPage : ContentPage
         // MENSAJE DE RESULTADO Y REGRESO
         viewModel.SolicitarAlertaYRegreso +=
             OnSolicitarAlertaYRegreso;
+
+        // MOSTRAR ERRORES SIN CERRAR EL FORMULARIO
+        viewModel.SolicitarError +=
+            OnSolicitarError;
     }
 
     // CONFIRMAR ELIMINACIÓN
@@ -46,6 +62,15 @@ public partial class RegistroViewsPage : ContentPage
         await Navigation.PopAsync();
     }
 
+    // MOSTRAR ERROR
+    private async void OnSolicitarError(string mensaje)
+    {
+        await DisplayAlertAsync(
+            "Error",
+            mensaje,
+            "Aceptar");
+    }
+
     // LIBERAR EVENTOS
     protected override void OnDisappearing()
     {
@@ -54,6 +79,9 @@ public partial class RegistroViewsPage : ContentPage
 
         viewModel.SolicitarConfirmacionEliminar -=
             OnSolicitarConfirmacionEliminar;
+
+        viewModel.SolicitarError -=
+            OnSolicitarError;
 
         base.OnDisappearing();
     }
