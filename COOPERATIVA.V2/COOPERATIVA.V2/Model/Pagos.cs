@@ -1,7 +1,12 @@
-﻿namespace COOPERATIVA.V2.Model;
+﻿
+using SQLite;
 
+namespace COOPERATIVA.V2.Model;
+
+[Table("Pagos")]
 public class Pagos
 {
+    [PrimaryKey, AutoIncrement]
     public int Id { get; set; }
 
     public int PrestamoId { get; set; }
