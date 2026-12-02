@@ -36,6 +36,7 @@ public class DatabaseService
                 return;
 
             await _database.CreateTableAsync<Socios>();
+            await _database.CreateTableAsync<Ahorros>();
 
             _databaseInitialized = true;
         }
@@ -144,17 +145,80 @@ public class DatabaseService
 
         string correoLimpio = correo.Trim();
 
-        if (excluirId.HasValue)
-        {
-            return await _database.Table<Socios>()
-                .Where(s =>
-                    s.Correo == correoLimpio &&
-                    s.Id != excluirId.Value)
-                .FirstOrDefaultAsync() != null;
-        }
+        var socios = await _database.Table<Socios>().ToListAsync();
 
-        return await _database.Table<Socios>()
-            .Where(s => s.Correo == correoLimpio)
-            .FirstOrDefaultAsync() != null;
+        return socios.Any(s =>
+            !string.IsNullOrWhiteSpace(s.Correo) &&
+            string.Equals(
+                s.Correo.Trim(),
+                correoLimpio,
+                StringComparison.OrdinalIgnoreCase) &&
+            (!excluirId.HasValue || s.Id != excluirId.Value));
+    }
+
+    public async Task<List<Ahorros>> ObtenerMovimientosAhorroAsync(
+    string cedula)
+    {
+        await InitializeAsync();
+
+        return await _database.Table<Ahorros>()
+            .Where(m => m.SocioCedula == cedula)
+            .OrderByDescending(m => m.Fecha)
+            .ThenByDescending(m => m.Id)
+            .ToListAsync();
+    }
+
+    public async Task<decimal> ObtenerBalanceAhorroAsync(string cedula)
+    {
+        await InitializeAsync();
+
+        var movimientos = await _database.Table<Ahorros>()
+            .Where(m => m.SocioCedula == cedula)
+            .ToListAsync();
+
+        return movimientos.Sum(m =>
+            m.Tipo == "Depósito" ? m.Monto : -m.Monto);
+    }
+
+    public async Task RegistrarMovimientoAhorroAsync(Ahorros movimiento)
+    {
+        await InitializeAsync();
+
+        await _database.RunInTransactionAsync(connection =>
+        {
+            var socio = connection.Table<Socios>()
+                .FirstOrDefault(s => s.Cedula == movimiento.SocioCedula);
+
+            if (socio == null)
+                throw new InvalidOperationException(
+                    "El socio seleccionado no existe en la base de datos.");
+
+            if (movimiento.Monto <= 0)
+                throw new InvalidOperationException(
+                    "El monto debe ser mayor que cero.");
+
+            if (movimiento.Tipo != "Depósito" &&
+                movimiento.Tipo != "Retiro")
+                throw new InvalidOperationException(
+                    "El tipo de movimiento no es válido.");
+
+            var movimientos = connection.Table<Ahorros>()
+                .Where(m => m.SocioCedula == movimiento.SocioCedula)
+                .ToList();
+
+            decimal balance = movimientos.Sum(m =>
+                m.Tipo == "Depósito" ? m.Monto : -m.Monto);
+
+            if (movimiento.Tipo == "Retiro" &&
+                movimiento.Monto > balance)
+            {
+                throw new InvalidOperationException(
+                    $"Fondos insuficientes. Disponible: RD$ {balance:N2}.");
+            }
+
+            movimiento.SocioNombre = socio.NombreCompleto;
+
+            connection.Insert(movimiento);
+        });
     }
 }
