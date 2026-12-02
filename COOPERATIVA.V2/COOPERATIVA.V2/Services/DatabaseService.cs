@@ -43,6 +43,11 @@ public class DatabaseService
         {
             _initializationLock.Release();
         }
+
+        await _database.ExecuteAsync(@"
+            CREAR ÍNDICE ÚNICO SI NO EXISTE IX_Socios_Correo
+            EN Socios(Correo COLLATE NOCASE)
+            DONDE Correo NO ES NULO Y Correo != '';");
     }
 
     // Obtener todos los socios.
@@ -125,5 +130,31 @@ public class DatabaseService
                 s.Clave == clave &&
                 s.Estado == "Activo")
             .FirstOrDefaultAsync();
+    }
+
+    // VERIFICAR SI EL CORREO YA EXISTE
+    public async Task<bool> ExisteCorreoAsync(
+        string correo,
+        int? excluirId = null)
+    {
+        await InitializeAsync();
+
+        if (string.IsNullOrWhiteSpace(correo))
+            return false;
+
+        string correoLimpio = correo.Trim();
+
+        if (excluirId.HasValue)
+        {
+            return await _database.Table<Socios>()
+                .Where(s =>
+                    s.Correo == correoLimpio &&
+                    s.Id != excluirId.Value)
+                .FirstOrDefaultAsync() != null;
+        }
+
+        return await _database.Table<Socios>()
+            .Where(s => s.Correo == correoLimpio)
+            .FirstOrDefaultAsync() != null;
     }
 }
