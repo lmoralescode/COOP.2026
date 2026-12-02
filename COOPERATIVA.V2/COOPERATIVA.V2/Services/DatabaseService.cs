@@ -22,6 +22,7 @@ public class DatabaseService
         _database = new SQLiteAsyncConnection(databasePath);
     }
 
+
     // Inicialización de la base de datos.
     public async Task InitializeAsync()
     {
@@ -37,6 +38,19 @@ public class DatabaseService
 
             await _database.CreateTableAsync<Socios>();
             await _database.CreateTableAsync<Ahorros>();
+            await _database.CreateTableAsync<Prestamos>();
+            await _database.CreateTableAsync<Pagos>();
+
+            await _database.ExecuteAsync(@"
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_Socios_Correo
+            ON Socios(Correo COLLATE NOCASE)
+            WHERE Correo IS NOT NULL AND Correo != '';
+        ");
+
+            await _database.ExecuteAsync(@"
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_Pagos_Prestamo_Cuota
+            ON Pagos(PrestamoId, NumeroCuota);
+        ");
 
             _databaseInitialized = true;
         }
@@ -44,12 +58,8 @@ public class DatabaseService
         {
             _initializationLock.Release();
         }
-
-        await _database.ExecuteAsync(@"
-            CREAR ÍNDICE ÚNICO SI NO EXISTE IX_Socios_Correo
-            EN Socios(Correo COLLATE NOCASE)
-            DONDE Correo NO ES NULO Y Correo != '';");
     }
+
 
     // Obtener todos los socios.
     public async Task<List<Socios>> ObtenerSociosAsync()
@@ -157,7 +167,7 @@ public class DatabaseService
     }
 
     public async Task<List<Ahorros>> ObtenerMovimientosAhorroAsync(
-    string cedula)
+        string cedula)
     {
         await InitializeAsync();
 
@@ -221,4 +231,146 @@ public class DatabaseService
             connection.Insert(movimiento);
         });
     }
+
+    // ==========================================
+    // PRÉSTAMOS
+    // ==========================================
+
+    // Obtener todos los préstamos.
+    public async Task<List<Prestamos>> ObtenerPrestamosAsync()
+    {
+        await InitializeAsync();
+
+        return await _database.Table<Prestamos>()
+            .OrderByDescending(p => p.Fecha)
+            .ThenByDescending(p => p.Id)
+            .ToListAsync();
+    }
+
+    // Obtener los préstamos de un socio por su cédula.
+    public async Task<List<Prestamos>> ObtenerPrestamosPorCedulaAsync(
+        string cedula)
+    {
+        await InitializeAsync();
+
+        return await _database.Table<Prestamos>()
+            .Where(p => p.SocioCedula == cedula)
+            .OrderByDescending(p => p.Fecha)
+            .ThenByDescending(p => p.Id)
+            .ToListAsync();
+    }
+
+    // Registrar un préstamo.
+    public async Task<Prestamos> RegistrarPrestamoAsync(
+        Prestamos prestamo)
+    {
+        await InitializeAsync();
+
+        await _database.RunInTransactionAsync(connection =>
+        {
+            var socio = connection.Table<Socios>()
+                .FirstOrDefault(s => s.Cedula == prestamo.SocioCedula);
+
+            if (socio == null)
+                throw new InvalidOperationException(
+                    "El socio seleccionado no existe en la base de datos.");
+
+            if (prestamo.Monto <= 0)
+                throw new InvalidOperationException(
+                    "El monto del préstamo debe ser mayor que cero.");
+
+            if (prestamo.TotalPagar <= 0)
+                throw new InvalidOperationException(
+                    "El total a pagar debe ser mayor que cero.");
+
+            prestamo.SocioNombre = socio.NombreCompleto;
+
+            // SQLite genera el identificador automáticamente.
+            connection.Insert(prestamo);
+
+            // Generar el número utilizando el ID asignado.
+            prestamo.NumeroPrestamo =
+                $"PRE-{prestamo.Id:0000}";
+
+            connection.Update(prestamo);
+        });
+
+        return prestamo;
+    }
+
+
+    // ==========================================
+    // PAGOS
+    // ==========================================
+
+    // Obtener los pagos de un préstamo.
+    public async Task<List<Pagos>> ObtenerPagosPorPrestamoAsync(
+        int prestamoId)
+    {
+        await InitializeAsync();
+
+        return await _database.Table<Pagos>()
+            .Where(p => p.PrestamoId == prestamoId)
+            .OrderBy(p => p.NumeroCuota)
+            .ToListAsync();
+    }
+
+    // Registrar un pago y actualizar el préstamo.
+    public async Task<Pagos> RegistrarPagoAsync(Pagos pago)
+    {
+        await InitializeAsync();
+
+        await _database.RunInTransactionAsync(connection =>
+        {
+            var prestamo = connection.Table<Prestamos>()
+                .FirstOrDefault(p => p.Id == pago.PrestamoId);
+
+            if (prestamo == null)
+                throw new InvalidOperationException(
+                    "El préstamo seleccionado no existe.");
+
+            if (pago.NumeroCuota <= 0)
+                throw new InvalidOperationException(
+                    "El número de cuota debe ser mayor que cero.");
+
+            if (pago.Monto <= 0)
+                throw new InvalidOperationException(
+                    "El monto del pago debe ser mayor que cero.");
+
+            bool cuotaExiste = connection.Table<Pagos>()
+                .Any(p =>
+                    p.PrestamoId == pago.PrestamoId &&
+                    p.NumeroCuota == pago.NumeroCuota);
+
+            if (cuotaExiste)
+                throw new InvalidOperationException(
+                    "Esta cuota ya fue registrada.");
+
+            decimal saldoPendiente = Math.Max(
+                0m,
+                prestamo.TotalPagar - prestamo.TotalPagado);
+
+            if (saldoPendiente <= 0)
+                throw new InvalidOperationException(
+                    "Este préstamo ya está completamente pagado.");
+
+            if (pago.Monto > saldoPendiente)
+                throw new InvalidOperationException(
+                    $"El pago no puede superar el saldo de RD$ {saldoPendiente:N2}.");
+
+            pago.SocioNombre = prestamo.SocioNombre;
+            pago.Estado = "Pagado";
+
+            // Guardar el pago.
+            connection.Insert(pago);
+
+            // Actualizar el total pagado del préstamo.
+            prestamo.TotalPagado += pago.Monto;
+
+            connection.Update(prestamo);
+        });
+
+        return pago;
+    }
+
 }
