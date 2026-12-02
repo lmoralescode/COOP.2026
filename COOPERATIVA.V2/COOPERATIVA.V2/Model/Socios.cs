@@ -1,17 +1,23 @@
 ﻿
+using SQLite;
+
 namespace COOPERATIVA.V2.Model;
 
+[Table("Socios")]
 public class Socios
 {
+    [PrimaryKey, AutoIncrement]
     public int Id { get; set; }
 
     public string Nombre { get; set; } = string.Empty;
 
     public string Apellidos { get; set; } = string.Empty;
 
+    [Ignore]
     public string NombreCompleto =>
         $"{Nombre} {Apellidos}".Trim();
 
+    [Unique]
     public string Cedula { get; set; } = string.Empty;
 
     public string Telefono { get; set; } = string.Empty;
