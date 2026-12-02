@@ -1,4 +1,7 @@
+
 using COOPERATIVA.V2.Model;
+using COOPERATIVA.V2.Services;
+using Microsoft.Extensions.DependencyInjection;
 using System.Collections.ObjectModel;
 using System.Linq;
 
@@ -8,9 +11,17 @@ public partial class AhorrosViewsPage : ContentPage
 {
     public static ObservableCollection<Ahorros> Movimientos { get; } = new();
 
+    private readonly DatabaseService databaseService;
+
     public AhorrosViewsPage()
     {
         InitializeComponent();
+
+        databaseService = Application.Current?
+            .Handler?.MauiContext?.Services
+            .GetRequiredService<DatabaseService>()
+            ?? throw new InvalidOperationException(
+                "No se pudo obtener el servicio de base de datos.");
 
         // Cargar los socios registrados.
         SocioPicker.ItemsSource = SociosViewsPage.Socios;
@@ -23,11 +34,11 @@ public partial class AhorrosViewsPage : ContentPage
         SocioPicker.SelectedIndexChanged += SocioPicker_SelectedIndexChanged;
     }
 
-    private void SocioPicker_SelectedIndexChanged(
+    private async void SocioPicker_SelectedIndexChanged(
         object? sender, EventArgs e)
     {
-        ActualizarBalance();
-        CargarMovimientos();
+        await ActualizarBalanceAsync();
+        await CargarMovimientosAsync();
     }
 
     private Socios? ObtenerSocioSeleccionado()
@@ -35,14 +46,12 @@ public partial class AhorrosViewsPage : ContentPage
         return SocioPicker.SelectedItem as Socios;
     }
 
-    private decimal CalcularBalance(string cedula)
+    private async Task<decimal> CalcularBalanceAsync(string cedula)
     {
-        return Movimientos
-            .Where(m => m.SocioCedula == cedula)
-            .Sum(m => m.Tipo == "Depósito" ? m.Monto : -m.Monto);
+        return await databaseService.ObtenerBalanceAhorroAsync(cedula);
     }
 
-    private void ActualizarBalance()
+    private async Task ActualizarBalanceAsync()
     {
         Socios? socio = ObtenerSocioSeleccionado();
 
@@ -52,12 +61,12 @@ public partial class AhorrosViewsPage : ContentPage
             return;
         }
 
-        decimal balance = CalcularBalance(socio.Cedula);
+        decimal balance = await CalcularBalanceAsync(socio.Cedula);
 
         BalanceLabel.Text = $"RD$ {balance:N2}";
     }
 
-    private void CargarMovimientos()
+    private async Task CargarMovimientosAsync()
     {
         Socios? socio = ObtenerSocioSeleccionado();
 
@@ -65,10 +74,8 @@ public partial class AhorrosViewsPage : ContentPage
 
         if (socio != null)
         {
-            var lista = Movimientos
-                .Where(m => m.SocioCedula == socio.Cedula)
-                .OrderByDescending(m => m.Fecha)
-                .ThenByDescending(m => m.Id);
+            var lista = await databaseService
+                .ObtenerMovimientosAhorroAsync(socio.Cedula);
 
             foreach (Ahorros movimiento in lista)
             {
@@ -118,50 +125,82 @@ public partial class AhorrosViewsPage : ContentPage
 
         string tipo = TipoMovimientoPicker.SelectedItem.ToString()!;
 
-        decimal balanceActual = CalcularBalance(socio.Cedula);
+        try
+        {
+            var movimiento = new Ahorros
+            {
+                SocioNombre = $"{socio.Nombre} {socio.Apellidos}",
+                SocioCedula = socio.Cedula,
+                Tipo = tipo,
+                Monto = monto,
+                Fecha = (DateTime)FechaMovimientoPicker.Date
+            };
 
-        if (tipo == "Retiro" && monto > balanceActual)
+            await databaseService.RegistrarMovimientoAhorroAsync(movimiento);
+
+            Movimientos.Add(movimiento);
+
+            await ActualizarBalanceAsync();
+            await CargarMovimientosAsync();
+
+            MontoEntry.Text = string.Empty;
+            TipoMovimientoPicker.SelectedItem = null;
+            FechaMovimientoPicker.Date = DateTime.Today;
+
+            await DisplayAlertAsync(
+                "Operación exitosa",
+                $"{tipo} registrado correctamente por RD$ {monto:N2}.",
+                "Aceptar");
+        }
+        catch (InvalidOperationException ex)
         {
             await DisplayAlertAsync(
-                "Fondos insuficientes",
-                $"El balance disponible es RD$ {balanceActual:N2}.",
+                "Validación",
+                ex.Message,
                 "Aceptar");
-            return;
         }
-
-        var movimiento = new Ahorros
+        catch (Exception ex)
         {
-            Id = Movimientos.Count == 0
-                ? 1
-                : Movimientos.Max(m => m.Id) + 1,
-
-            SocioNombre = $"{socio.Nombre} {socio.Apellidos}",
-            SocioCedula = socio.Cedula,
-            Tipo = tipo,
-            Monto = monto,
-            Fecha = DateTime.Today
-        };
-
-        Movimientos.Add(movimiento);
-
-        ActualizarBalance();
-        CargarMovimientos();
-
-        MontoEntry.Text = string.Empty;
-        TipoMovimientoPicker.SelectedItem = null;
-        FechaMovimientoPicker.Date = DateTime.Today;
-
-        await DisplayAlertAsync(
-            "Operación exitosa",
-            $"{tipo} registrado correctamente por RD$ {monto:N2}.",
-            "Aceptar");
+            await DisplayAlertAsync(
+                "Error",
+                $"No se pudo registrar el movimiento.\n{ex.Message}",
+                "Aceptar");
+        }
     }
 
-    protected override void OnAppearing()
+    protected override async void OnAppearing()
     {
         base.OnAppearing();
 
-        ActualizarBalance();
-        CargarMovimientos();
+        try
+        {
+            // Actualizar los socios desde SQLite.
+            var socios = await databaseService.ObtenerSociosAsync();
+
+            SociosViewsPage.Socios.Clear();
+
+            foreach (var socio in socios)
+            {
+                SociosViewsPage.Socios.Add(socio);
+            }
+
+            if (SocioPicker.SelectedItem != null)
+            {
+                await ActualizarBalanceAsync();
+                await CargarMovimientosAsync();
+            }
+            else
+            {
+                BalanceLabel.Text = "RD$ 0.00";
+                await CargarMovimientosAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(
+                "Error",
+                $"No se pudo cargar la información de Ahorros.\n{ex.Message}",
+                "Aceptar");
+        }
     }
 }
