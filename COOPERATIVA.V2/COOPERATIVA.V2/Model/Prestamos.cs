@@ -1,11 +1,14 @@
 ﻿
+using SQLite;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
 namespace COOPERATIVA.V2.Model;
 
+[Table("Prestamos")]
 public class Prestamos : INotifyPropertyChanged
 {
+    [PrimaryKey, AutoIncrement]
     public int Id { get; set; }
 
     public string NumeroPrestamo { get; set; } = string.Empty;
@@ -58,15 +61,18 @@ public class Prestamos : INotifyPropertyChanged
         }
     }
 
+    [Ignore]
     public decimal SaldoPendiente =>
         Math.Max(0m, TotalPagar - TotalPagado);
 
     public DateTime Fecha { get; set; } = DateTime.Today;
 
+    [Ignore]
     public string Estado =>
         SaldoPendiente <= 0 ? "Pagado" : "Pendiente";
 
     // Número de préstamo y nombre del socio.
+    [Ignore]
     public string DescripcionPrestamo =>
         $"{NumeroPrestamo} - {SocioNombre}";
 

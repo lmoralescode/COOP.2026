@@ -1,6 +1,8 @@
 
 using COOPERATIVA.V2.Model;
 using COOPERATIVA.V2.ViewsModel;
+using COOPERATIVA.V2.Services;
+using Microsoft.Extensions.DependencyInjection;
 using System.Collections.ObjectModel;
 using System.Linq;
 
@@ -12,9 +14,20 @@ public partial class PrestamosViewsPage : ContentPage
     public static ObservableCollection<Prestamos> Prestamos =>
         PrestamosViewsModel.Prestamos;
 
+    private readonly DatabaseService _databaseService;
+
     public PrestamosViewsPage()
     {
         InitializeComponent();
+
+        var servicios = Application.Current?
+            .Handler?
+            .MauiContext?
+            .Services;
+
+        _databaseService = servicios?.GetService<DatabaseService>()
+            ?? throw new InvalidOperationException(
+                "No se pudo obtener el servicio de base de datos.");
 
         SocioPrestamoPicker.ItemsSource = SociosViewsModel.Socios;
 
@@ -149,15 +162,9 @@ public partial class PrestamosViewsPage : ContentPage
         decimal cuota = CalcularCuota(monto, tasa, plazo);
         decimal total = cuota * plazo;
 
-        // Generar identificador único.
-        int nuevoId = PrestamosViewsModel.Prestamos.Count == 0
-            ? 1
-            : PrestamosViewsModel.Prestamos.Max(p => p.Id) + 1;
-
         Prestamos nuevoPrestamo = new()
         {
-            Id = nuevoId,
-            NumeroPrestamo = $"PRE-{nuevoId:0000}",
+            NumeroPrestamo = string.Empty,
             SocioNombre = socio.NombreCompleto,
             SocioCedula = socio.Cedula,
             Monto = monto,
@@ -169,19 +176,34 @@ public partial class PrestamosViewsPage : ContentPage
             Fecha = DateTime.Today
         };
 
-        // Registrar en la colección única compartida.
-        PrestamosViewsModel.Prestamos.Add(nuevoPrestamo);
+        try
+        {
+            // Registrar permanentemente en SQLite.
+            await _databaseService.RegistrarPrestamoAsync(
+                nuevoPrestamo);
 
-        // Actualizar el historial.
-        ListaPrestamos.ItemsSource = null;
-        ListaPrestamos.ItemsSource = PrestamosViewsModel.Prestamos;
+            // Registrar en la colección única compartida.
+            PrestamosViewsModel.Prestamos.Add(nuevoPrestamo);
 
-        await DisplayAlertAsync(
-            "Préstamo registrado",
-            $"Se registró el préstamo {nuevoPrestamo.NumeroPrestamo} correctamente.",
-            "Aceptar");
+            // Actualizar el historial.
+            ListaPrestamos.ItemsSource = null;
+            ListaPrestamos.ItemsSource =
+                PrestamosViewsModel.Prestamos;
 
-        LimpiarFormulario();
+            await DisplayAlertAsync(
+                "Préstamo registrado",
+                $"Se registró el préstamo {nuevoPrestamo.NumeroPrestamo} correctamente.",
+                "Aceptar");
+
+            LimpiarFormulario();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(
+                "Error",
+                $"No se pudo registrar el préstamo: {ex.Message}",
+                "Aceptar");
+        }
     }
 
     // Limpiar formulario.
@@ -198,13 +220,35 @@ public partial class PrestamosViewsPage : ContentPage
             "Complete los datos para calcular.";
     }
 
-    protected override void OnAppearing()
+    protected override async void OnAppearing()
     {
         base.OnAppearing();
 
         SocioPrestamoPicker.ItemsSource = SociosViewsModel.Socios;
 
-        ListaPrestamos.ItemsSource =
-            PrestamosViewsModel.Prestamos;
+        try
+        {
+            // Recuperar los préstamos guardados en SQLite.
+            var prestamosGuardados =
+                await _databaseService.ObtenerPrestamosAsync();
+
+            // Actualizar la colección compartida.
+            PrestamosViewsModel.Prestamos.Clear();
+
+            foreach (var prestamo in prestamosGuardados)
+            {
+                PrestamosViewsModel.Prestamos.Add(prestamo);
+            }
+
+            ListaPrestamos.ItemsSource =
+                PrestamosViewsModel.Prestamos;
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(
+                "Error",
+                $"No se pudieron cargar los préstamos: {ex.Message}",
+                "Aceptar");
+        }
     }
 }
