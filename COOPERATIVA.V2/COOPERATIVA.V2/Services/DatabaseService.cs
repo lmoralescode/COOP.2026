@@ -109,4 +109,21 @@ public class DatabaseService
             .Where(s => s.Cedula == cedula)
             .FirstOrDefaultAsync() != null;
     }
+
+    // VALIDAR CREDENCIALES DEL SOCIO
+    public async Task<Socios?> ValidarCredencialesAsync(
+        string correo,
+        string clave)
+    {
+        await InitializeAsync();
+
+        string correoLimpio = correo.Trim().ToLowerInvariant();
+
+        return await _database.Table<Socios>()
+            .Where(s =>
+                s.Correo == correoLimpio &&
+                s.Clave == clave &&
+                s.Estado == "Activo")
+            .FirstOrDefaultAsync();
+    }
 }
