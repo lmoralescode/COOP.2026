@@ -23,8 +23,9 @@ public partial class AhorrosViewsPage : ContentPage
             ?? throw new InvalidOperationException(
                 "No se pudo obtener el servicio de base de datos.");
 
-        // Cargar los socios registrados.
-        SocioPicker.ItemsSource = SociosViewsPage.Socios;
+        // El selector se cargará según el rol del usuario.
+        SocioPicker.ItemsSource = new ObservableCollection<Socios>();
+
         SocioPicker.ItemDisplayBinding =
             new Binding(nameof(Socios.NombreCompleto));
 
@@ -43,7 +44,26 @@ public partial class AhorrosViewsPage : ContentPage
 
     private Socios? ObtenerSocioSeleccionado()
     {
-        return SocioPicker.SelectedItem as Socios;
+        Socios? socio = SocioPicker.SelectedItem as Socios;
+
+        if (socio == null)
+            return null;
+
+        // El administrador puede seleccionar cualquier socio.
+        if (SesionActual.EsAdministrador)
+            return socio;
+
+        // El usuario normal solamente puede seleccionar su propia cuenta.
+        if (SesionActual.Socio == null ||
+            !string.Equals(
+                socio.Cedula,
+                SesionActual.Socio.Cedula,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return socio;
     }
 
     private async Task<decimal> CalcularBalanceAsync(string cedula)
@@ -184,16 +204,46 @@ public partial class AhorrosViewsPage : ContentPage
                 SociosViewsPage.Socios.Add(socio);
             }
 
-            if (SocioPicker.SelectedItem != null)
+            // Crear la lista que verá el usuario en el selector.
+            var sociosDisponibles = new ObservableCollection<Socios>();
+
+            if (SesionActual.EsAdministrador)
             {
-                await ActualizarBalanceAsync();
-                await CargarMovimientosAsync();
+                // El administrador puede visualizar todos los socios.
+                foreach (var socio in SociosViewsPage.Socios)
+                {
+                    sociosDisponibles.Add(socio);
+                }
             }
-            else
+            else if (SesionActual.Socio != null)
             {
-                BalanceLabel.Text = "RD$ 0.00";
-                await CargarMovimientosAsync();
+                // El usuario normal solamente verá su propio registro.
+                var socioActual = SociosViewsPage.Socios
+                    .FirstOrDefault(s =>
+                        string.Equals(
+                            s.Cedula,
+                            SesionActual.Socio.Cedula,
+                            StringComparison.OrdinalIgnoreCase));
+
+                if (socioActual != null)
+                {
+                    sociosDisponibles.Add(socioActual);
+                }
             }
+
+            // Actualizar el selector.
+            SocioPicker.SelectedItem = null;
+            SocioPicker.ItemsSource = sociosDisponibles;
+
+            if (!SesionActual.EsAdministrador &&
+                sociosDisponibles.Count > 0)
+            {
+                // Seleccionar automáticamente al usuario que inició sesión.
+                SocioPicker.SelectedItem = sociosDisponibles[0];
+            }
+
+            await ActualizarBalanceAsync();
+            await CargarMovimientosAsync();
         }
         catch (Exception ex)
         {
