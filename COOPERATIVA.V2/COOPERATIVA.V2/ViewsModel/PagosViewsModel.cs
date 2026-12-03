@@ -85,6 +85,17 @@ public partial class PagosViewsModel : BaseViewsModel
         {
             await _databaseService.InitializeAsync();
 
+            // Primero recuperar los préstamos guardados.
+            var prestamos = await _databaseService.ObtenerPrestamosAsync();
+
+            PrestamosViewsModel.Prestamos.Clear();
+
+            foreach (var prestamo in prestamos)
+            {
+                PrestamosViewsModel.Prestamos.Add(prestamo);
+            }
+
+            // Después recuperar los pagos.
             PagosRegistrados.Clear();
 
             foreach (var prestamo in PrestamosViewsModel.Prestamos)
@@ -275,21 +286,6 @@ public partial class PagosViewsModel : BaseViewsModel
         {
             ErrorPrestamo = ex.Message;
         }
-
-        // Actualizar el préstamo.
-        prestamo.TotalPagado += monto;
-
-        // Registrar el pago en la colección compartida.
-        PagosRegistrados.Add(nuevoPago);
-
-        // Actualizar los datos de pantalla.
-        ActualizarResumen();
-        CargarHistorial();
-
-        MensajeExito =
-            $"El pago de la cuota {numeroCuota} se registró correctamente.";
-
-        LimpiarFormulario();
     }
 
     // Limpiar los campos después del registro.
