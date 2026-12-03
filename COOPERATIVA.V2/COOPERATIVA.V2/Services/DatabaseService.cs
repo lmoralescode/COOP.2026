@@ -168,7 +168,8 @@ public class DatabaseService
         return await _database.UpdateAsync(socio);
     }
 
-    // Eliminar un socio.
+
+    // Eliminar un socio y todos sus registros relacionados.
     public async Task<int> EliminarSocioAsync(Socios socio)
     {
         await InitializeAsync();
@@ -184,8 +185,40 @@ public class DatabaseService
                 "La cuenta principal de administrador está protegida y no puede eliminarse.");
         }
 
-        return await _database.DeleteAsync(socio);
+        int resultado = 0;
+
+        // ELIMINAR TODOS LOS REGISTROS EN UNA SOLA TRANSACCIÓN
+        await _database.RunInTransactionAsync(connection =>
+        {
+            // ELIMINAR PAGOS CUYOS PRÉSTAMOS YA NO EXISTEN
+            connection.Execute(@"
+                DELETE FROM Pagos
+                WHERE PrestamoId NOT IN (
+                    SELECT Id FROM Prestamos
+                );
+
+            ", socio.Cedula);
+
+            // ELIMINAR PRÉSTAMOS CUYOS SOCIOS YA NO EXISTEN
+            connection.Execute(@"
+                DELETE FROM Prestamos
+                WHERE SocioCedula NOT IN (
+                    SELECT Cedula FROM Socios
+                );
+            ");
+
+            // ELIMINAR LOS AHORROS Y RETIROS DEL SOCIO
+            connection.Execute(
+                "DELETE FROM Ahorros WHERE SocioCedula = ?",
+                socio.Cedula);
+
+            // ELIMINAR EL SOCIO
+            resultado = connection.Delete<Socios>(socio.Id);
+        });
+
+        return resultado;
     }
+
 
     // VERIFICAR SI LA CÉDULA YA EXISTE
     public async Task<bool> ExisteCedulaAsync(
@@ -323,23 +356,18 @@ public class DatabaseService
     {
         await InitializeAsync();
 
-        return await _database.Table<Prestamos>()
+        var socios = await _database.Table<Socios>()
+            .ToListAsync();
+
+        var prestamos = await _database.Table<Prestamos>()
             .OrderByDescending(p => p.Fecha)
             .ThenByDescending(p => p.Id)
             .ToListAsync();
-    }
 
-    // Obtener los préstamos de un socio por su cédula.
-    public async Task<List<Prestamos>> ObtenerPrestamosPorCedulaAsync(
-        string cedula)
-    {
-        await InitializeAsync();
-
-        return await _database.Table<Prestamos>()
-            .Where(p => p.SocioCedula == cedula)
-            .OrderByDescending(p => p.Fecha)
-            .ThenByDescending(p => p.Id)
-            .ToListAsync();
+        return prestamos
+            .Where(p => socios.Any(s =>
+                s.Cedula == p.SocioCedula))
+            .ToList();
     }
 
     // Registrar un préstamo.
