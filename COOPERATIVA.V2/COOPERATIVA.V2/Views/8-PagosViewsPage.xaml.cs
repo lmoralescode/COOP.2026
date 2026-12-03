@@ -1,5 +1,6 @@
 
 using COOPERATIVA.V2.Model;
+using COOPERATIVA.V2.Services;
 using COOPERATIVA.V2.ViewsModel;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -12,6 +13,9 @@ public partial class PagosViewsPage : ContentPage
         PagosViewsModel.PagosRegistrados;
 
     private Prestamos? _prestamoSeleccionado;
+
+    // Préstamos visibles según el usuario que inició sesión.
+    private readonly ObservableCollection<Prestamos> _prestamosVisibles = new();
 
     // Se conserva la colección, pero ahora comparte
     // la misma instancia del ViewModel.
@@ -29,7 +33,7 @@ public partial class PagosViewsPage : ContentPage
         // Utilizar la colección original del ViewModel.
         _historialPagos = _vm.HistorialPagos;
 
-        PrestamoPicker.ItemsSource = PrestamosViewsModel.Prestamos;
+        PrestamoPicker.ItemsSource = _prestamosVisibles;
 
         PrestamoPicker.ItemDisplayBinding =
             new Binding("DescripcionPrestamo");
@@ -126,22 +130,80 @@ public partial class PagosViewsPage : ContentPage
     {
         base.OnAppearing();
 
-        // Recuperar los pagos y préstamos guardados en SQLite.
-        await _vm.CargarPagosDesdeBaseDatosAsync();
-
-        // Actualizar el selector de préstamos.
-        PrestamoPicker.ItemsSource = null;
-        PrestamoPicker.ItemsSource =
-            PrestamosViewsModel.Prestamos;
-
-        // Actualizar el historial del préstamo seleccionado.
-        if (_prestamoSeleccionado != null)
+        try
         {
-            ActualizarResumen();
-            CargarHistorial();
-        }
+            // Conservar el identificador del préstamo seleccionado.
+            int? prestamoSeleccionadoId = _prestamoSeleccionado?.Id;
 
-        // Sincronizar el resumen y el historial del ViewModel.
-        _vm.ActualizarPantalla();
+            // Recuperar los pagos y préstamos guardados en SQLite.
+            await _vm.CargarPagosDesdeBaseDatosAsync();
+
+            // Actualizar la lista de préstamos visibles.
+            _prestamosVisibles.Clear();
+
+            if (SesionActual.EsAdministrador)
+            {
+                // El administrador puede visualizar todos los préstamos.
+                foreach (var prestamo in PrestamosViewsModel.Prestamos)
+                {
+                    _prestamosVisibles.Add(prestamo);
+                }
+            }
+            else if (SesionActual.Socio != null)
+            {
+                // El usuario normal solamente verá sus propios préstamos.
+                foreach (var prestamo in PrestamosViewsModel.Prestamos)
+                {
+                    if (string.Equals(
+                        prestamo.SocioCedula,
+                        SesionActual.Socio.Cedula,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        _prestamosVisibles.Add(prestamo);
+                    }
+                }
+            }
+
+            // Actualizar el selector de préstamos.
+            PrestamoPicker.ItemsSource = null;
+            PrestamoPicker.ItemsSource = _prestamosVisibles;
+
+            // Comprobar si el préstamo seleccionado sigue disponible.
+            Prestamos? prestamoActual = null;
+
+            if (prestamoSeleccionadoId.HasValue)
+            {
+                prestamoActual = _prestamosVisibles
+                    .FirstOrDefault(p =>
+                        p.Id == prestamoSeleccionadoId.Value);
+            }
+
+            if (prestamoActual != null)
+            {
+                _prestamoSeleccionado = prestamoActual;
+                PrestamoPicker.SelectedItem = prestamoActual;
+                _vm.PrestamoSeleccionado = prestamoActual;
+
+                ActualizarResumen();
+                CargarHistorial();
+            }
+            else
+            {
+                _prestamoSeleccionado = null;
+                PrestamoPicker.SelectedItem = null;
+
+                LimpiarResumen();
+            }
+
+            // Sincronizar el resumen y el historial del ViewModel.
+            _vm.ActualizarPantalla();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(
+                "Error",
+                $"No se pudieron cargar los pagos: {ex.Message}",
+                "Aceptar");
+        }
     }
 }

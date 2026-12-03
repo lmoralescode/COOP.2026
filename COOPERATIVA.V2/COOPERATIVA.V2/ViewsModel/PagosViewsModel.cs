@@ -158,7 +158,7 @@ public partial class PagosViewsModel : BaseViewsModel
             $"Estado: {PrestamoSeleccionado.Estado}";
     }
 
-    // Cargar únicamente los pagos del préstamo seleccionado.
+    // Cargar únicamente los pagos de préstamos existentes.
     private void CargarHistorial()
     {
         HistorialPagos.Clear();
@@ -166,8 +166,20 @@ public partial class PagosViewsModel : BaseViewsModel
         if (PrestamoSeleccionado == null)
             return;
 
+        // Comprobar que el préstamo todavía existe.
+        bool prestamoExiste = ListaPrestamos.Any(p =>
+            p.Id == PrestamoSeleccionado.Id);
+
+        if (!prestamoExiste)
+        {
+            PrestamoSeleccionado = null;
+            return;
+        }
+
         var pagos = PagosRegistrados
-            .Where(p => p.PrestamoId == PrestamoSeleccionado.Id)
+            .Where(p =>
+                p.PrestamoId == PrestamoSeleccionado.Id &&
+                ListaPrestamos.Any(pr => pr.Id == p.PrestamoId))
             .OrderBy(p => p.NumeroCuota)
             .ToList();
 
