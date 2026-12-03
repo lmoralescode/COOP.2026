@@ -159,13 +159,14 @@
                       RowSpacing="13">
 
                     <!-- SOCIOS -->
-                    <Border Grid.Row="0"
-                            Grid.Column="0"
-                            BackgroundColor="White"
-                            Stroke="#DCE9DF"
-                            StrokeThickness="1"
-                            StrokeShape="RoundRectangle 20"
-                            Padding="15">
+                    <Border x:Name="SociosCard"
+                        Grid.Row="0"
+                        Grid.Column="0"
+                        BackgroundColor="White"
+                        Stroke="#DCE9DF"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 20"
+                        Padding="15">
 
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Tapped="OnSociosClicked"/>

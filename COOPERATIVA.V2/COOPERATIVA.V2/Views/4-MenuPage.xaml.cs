@@ -1,30 +1,45 @@
+using COOPERATIVA.V2.Services;
+
 namespace COOPERATIVA.V2.Views;
 
 public partial class MenuPage : ContentPage
 {
-	public MenuPage()
-	{
-		InitializeComponent();
-	}
+    public MenuPage()
+    {
+        InitializeComponent();
+
+        // MOSTRAR SOCIOS SOLAMENTE AL ADMINISTRADOR
+        SociosCard.IsVisible = SesionActual.EsAdministrador;
+    }
 
     private async void OnSociosClicked(object sender, EventArgs e)
     {
+        if (!SesionActual.EsAdministrador)
+            return;
+
         await Navigation.PushAsync(new SociosViewsPage());
     }
+
     private async void OnAhorrosClicked(object sender, EventArgs e)
     {
         await Navigation.PushAsync(new AhorrosViewsPage());
     }
+
     private async void OnPrestamosClicked(object sender, EventArgs e)
     {
         await Navigation.PushAsync(new PrestamosViewsPage());
     }
+
     private async void OnPagosClicked(object sender, EventArgs e)
     {
         await Navigation.PushAsync(new PagosViewsPage());
     }
+
     private async void OnCerrarSesionClicked(object sender, EventArgs e)
     {
-        await Navigation.PushAsync(new LoginViewsPage());
+        // CERRAR LA SESIÓN ACTUAL
+        SesionActual.CerrarSesion();
+
+        await Navigation.PopToRootAsync();
     }
 }
