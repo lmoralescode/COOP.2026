@@ -16,6 +16,9 @@ public partial class PrestamosViewsPage : ContentPage
 
     private readonly DatabaseService _databaseService;
 
+    // Préstamos que puede visualizar el usuario que inició sesión.
+    private readonly ObservableCollection<Prestamos> prestamosVisibles = new();
+
     public PrestamosViewsPage()
     {
         InitializeComponent();
@@ -29,12 +32,14 @@ public partial class PrestamosViewsPage : ContentPage
             ?? throw new InvalidOperationException(
                 "No se pudo obtener el servicio de base de datos.");
 
-        SocioPrestamoPicker.ItemsSource = SociosViewsModel.Socios;
+        // El selector se cargará según el usuario que inició sesión.
+        SocioPrestamoPicker.ItemsSource = new ObservableCollection<Socios>();
 
         SocioPrestamoPicker.ItemDisplayBinding =
             new Binding("NombreCompleto");
 
-        ListaPrestamos.ItemsSource = Prestamos;
+        // Mostrar solamente los préstamos permitidos.
+        ListaPrestamos.ItemsSource = prestamosVisibles;
     }
 
     // Validación síncrona: no utiliza async ni parámetros incompatibles.
@@ -185,6 +190,9 @@ public partial class PrestamosViewsPage : ContentPage
             // Registrar en la colección única compartida.
             PrestamosViewsModel.Prestamos.Add(nuevoPrestamo);
 
+            // Mostrar el préstamo en la lista de esta pantalla.
+            prestamosVisibles.Add(nuevoPrestamo);
+
             // Actualizar el historial.
             ListaPrestamos.ItemsSource = null;
             ListaPrestamos.ItemsSource =
@@ -224,10 +232,56 @@ public partial class PrestamosViewsPage : ContentPage
     {
         base.OnAppearing();
 
-        SocioPrestamoPicker.ItemsSource = SociosViewsModel.Socios;
-
         try
         {
+            // Recuperar los socios guardados en SQLite.
+            var sociosGuardados =
+                await _databaseService.ObtenerSociosAsync();
+
+            SociosViewsModel.Socios.Clear();
+
+            foreach (var socio in sociosGuardados)
+            {
+                SociosViewsModel.Socios.Add(socio);
+            }
+
+            // Crear la lista de socios permitidos.
+            var sociosDisponibles = new ObservableCollection<Socios>();
+
+            if (SesionActual.EsAdministrador)
+            {
+                // El administrador puede seleccionar todos los socios.
+                foreach (var socio in SociosViewsModel.Socios)
+                {
+                    sociosDisponibles.Add(socio);
+                }
+            }
+            else if (SesionActual.Socio != null)
+            {
+                // El usuario normal solamente puede seleccionar su cuenta.
+                var socioActual = SociosViewsModel.Socios
+                    .FirstOrDefault(s =>
+                        string.Equals(
+                            s.Cedula,
+                            SesionActual.Socio.Cedula,
+                            StringComparison.OrdinalIgnoreCase));
+
+                if (socioActual != null)
+                {
+                    sociosDisponibles.Add(socioActual);
+                }
+            }
+
+            // Actualizar el selector de socios.
+            SocioPrestamoPicker.SelectedItem = null;
+            SocioPrestamoPicker.ItemsSource = sociosDisponibles;
+
+            if (!SesionActual.EsAdministrador &&
+                sociosDisponibles.Count > 0)
+            {
+                SocioPrestamoPicker.SelectedItem = sociosDisponibles[0];
+            }
+
             // Recuperar los préstamos guardados en SQLite.
             var prestamosGuardados =
                 await _databaseService.ObtenerPrestamosAsync();
@@ -240,8 +294,31 @@ public partial class PrestamosViewsPage : ContentPage
                 PrestamosViewsModel.Prestamos.Add(prestamo);
             }
 
-            ListaPrestamos.ItemsSource =
-                PrestamosViewsModel.Prestamos;
+            // Actualizar la lista visible según el rol.
+            prestamosVisibles.Clear();
+
+            if (SesionActual.EsAdministrador)
+            {
+                foreach (var prestamo in PrestamosViewsModel.Prestamos)
+                {
+                    prestamosVisibles.Add(prestamo);
+                }
+            }
+            else if (SesionActual.Socio != null)
+            {
+                foreach (var prestamo in PrestamosViewsModel.Prestamos)
+                {
+                    if (string.Equals(
+                        prestamo.SocioCedula,
+                        SesionActual.Socio.Cedula,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        prestamosVisibles.Add(prestamo);
+                    }
+                }
+            }
+
+            ListaPrestamos.ItemsSource = prestamosVisibles;
         }
         catch (Exception ex)
         {
