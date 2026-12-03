@@ -56,6 +56,9 @@ public partial class LoginViewsPage : ContentPage
                 return;
             }
 
+            // GUARDAR EL SOCIO QUE INICIÓ SESIÓN
+            SesionActual.Socio = socio;
+
             // ACCESO AUTORIZADO
             await Navigation.PushAsync(new MenuPage());
         }
