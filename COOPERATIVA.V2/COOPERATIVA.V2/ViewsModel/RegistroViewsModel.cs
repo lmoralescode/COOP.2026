@@ -222,7 +222,6 @@ public partial class RegistroViewsModel : BaseViewsModel
             }
             else
             {
-                // REGISTRAR NUEVO SOCIO
                 var socio = new Socios
                 {
                     Nombre = nombreFinal,
@@ -235,7 +234,8 @@ public partial class RegistroViewsModel : BaseViewsModel
                     FechaNacimiento = FechaNacimiento,
                     FechaIngreso = DateTime.Today,
                     TipoSocio = "Regular",
-                    Estado = "Activo"
+                    Estado = "Activo",
+                    Rol = "Usuario"
                 };
 
                 await databaseService.InsertarSocioAsync(socio);
