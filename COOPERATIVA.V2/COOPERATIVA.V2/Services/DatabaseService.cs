@@ -7,6 +7,11 @@ namespace COOPERATIVA.V2.Services;
 
 public class DatabaseService
 {
+    // DATOS PROTEGIDOS DEL ADMINISTRADOR PRINCIPAL
+    private const string CorreoAdministrador = "lmorales@gmail.com";
+    private const string ClaveAdministrador = "CoopAdmin2026!";
+    private const string CedulaAdministrador = "ADMIN-0001";
+
     private readonly SQLiteAsyncConnection _database;
     private readonly SemaphoreSlim _initializationLock = new(1, 1);
 
@@ -23,6 +28,7 @@ public class DatabaseService
     }
 
 
+
     // Inicialización de la base de datos.
     public async Task InitializeAsync()
     {
@@ -30,6 +36,46 @@ public class DatabaseService
             return;
 
         await _initializationLock.WaitAsync();
+
+        // VERIFICAR SI EXISTE LA CUENTA ADMINISTRADORA
+        var sociosRegistrados = await _database.Table<Socios>().ToListAsync();
+
+        var administrador = sociosRegistrados.FirstOrDefault(s =>
+            string.Equals(
+                s.Correo?.Trim(),
+                CorreoAdministrador,
+                StringComparison.OrdinalIgnoreCase));
+
+        // CREAR LA CUENTA SI FUE ELIMINADA
+        if (administrador == null)
+        {
+            administrador = new Socios
+            {
+                Nombre = "Administrador",
+                Apellidos = "Principal",
+                Cedula = CedulaAdministrador,
+                Telefono = string.Empty,
+                Direccion = string.Empty,
+                Correo = CorreoAdministrador,
+                Clave = ClaveAdministrador,
+                FechaNacimiento = DateTime.Today,
+                FechaIngreso = DateTime.Today,
+                TipoSocio = "Regular",
+                Estado = "Activo",
+                Rol = "Administrador"
+            };
+
+            await _database.InsertAsync(administrador);
+        }
+        else
+        {
+            // RESTABLECER LOS DATOS PROTEGIDOS
+            administrador.Rol = "Administrador";
+            administrador.Clave = ClaveAdministrador;
+            administrador.Estado = "Activo";
+
+            await _database.UpdateAsync(administrador);
+        }
 
         try
         {
@@ -40,6 +86,16 @@ public class DatabaseService
             await _database.CreateTableAsync<Ahorros>();
             await _database.CreateTableAsync<Prestamos>();
             await _database.CreateTableAsync<Pagos>();
+
+            // Incorporar la columna Rol a las bases de datos existentes.
+            var columnasSocios = await _database.GetTableInfoAsync("Socios");
+
+            if (!columnasSocios.Any(c =>
+                c.Name.Equals("Rol", StringComparison.OrdinalIgnoreCase)))
+            {
+                await _database.ExecuteAsync(
+                    "ALTER TABLE Socios ADD COLUMN Rol TEXT NOT NULL DEFAULT 'Usuario'");
+            }
 
             await _database.ExecuteAsync(@"
             CREATE UNIQUE INDEX IF NOT EXISTS IX_Socios_Correo
@@ -52,6 +108,20 @@ public class DatabaseService
             ON Pagos(PrestamoId, NumeroCuota);
         ");
 
+            // ASIGNAR ROL DE ADMINISTRADOR
+            await _database.ExecuteAsync(@"
+            UPDATE Socios
+            SET Rol = 'Administrador'
+            WHERE LOWER(TRIM(Correo)) = 'lmorales@gmail.com';
+        ");
+
+            // ASIGNAR CONTRASEÑA A LA CUENTA ADMINISTRADORA
+            await _database.ExecuteAsync(@"
+            UPDATE Socios
+            SET Clave = 'CoopAdmin2026!'
+            WHERE LOWER(TRIM(Correo)) = 'lmorales@gmail.com';
+        ");
+
             _databaseInitialized = true;
         }
         finally
@@ -59,6 +129,7 @@ public class DatabaseService
             _initializationLock.Release();
         }
     }
+
 
 
     // Obtener todos los socios.
@@ -101,6 +172,17 @@ public class DatabaseService
     public async Task<int> EliminarSocioAsync(Socios socio)
     {
         await InitializeAsync();
+
+        // PROTEGER LA CUENTA PRINCIPAL DE ADMINISTRADOR
+        if (string.Equals(
+                socio.Correo?.Trim(),
+                CorreoAdministrador,
+                StringComparison.OrdinalIgnoreCase) ||
+            socio.Cedula == CedulaAdministrador)
+        {
+            throw new InvalidOperationException(
+                "La cuenta principal de administrador está protegida y no puede eliminarse.");
+        }
 
         return await _database.DeleteAsync(socio);
     }
