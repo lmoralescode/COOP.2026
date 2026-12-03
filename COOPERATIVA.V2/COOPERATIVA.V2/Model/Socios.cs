@@ -34,4 +34,6 @@ public class Socios
     public string TipoSocio { get; set; } = "Regular";
 
     public string Estado { get; set; } = "Activo";
+
+    public string Rol { get; set; } = "Usuario";
 }

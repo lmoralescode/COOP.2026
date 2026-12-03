@@ -1,56 +1,98 @@
-namespace COOPERATIVA.V2.Views
+
+using COOPERATIVA.V2.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace COOPERATIVA.V2.Views;
+
+public partial class LoginViewsPage : ContentPage
 {
-    public partial class LoginViewsPage : ContentPage
+    private readonly DatabaseService databaseService;
+
+    public LoginViewsPage()
     {
-        public LoginViewsPage()
+        InitializeComponent();
+
+        databaseService = Application.Current?
+            .Handler?
+            .MauiContext?
+            .Services
+            .GetRequiredService<DatabaseService>()
+            ?? throw new InvalidOperationException(
+                "No se pudo obtener el servicio de SQLite.");
+    }
+
+    // INICIAR SESIÓN CON CREDENCIALES DE SQLITE
+    private async void OnIngresarClicked(
+        object sender,
+        EventArgs e)
+    {
+        string usuario = UsuarioEntry.Text?.Trim() ?? "";
+        string clave = ContrasenaEntry.Text ?? "";
+
+        if (string.IsNullOrWhiteSpace(usuario) ||
+            string.IsNullOrWhiteSpace(clave))
         {
-            InitializeComponent();
+            await DisplayAlertAsync(
+                "Campos obligatorios",
+                "Por favor, ingrese su correo electrónico y contraseña.",
+                "Aceptar");
+
+            return;
         }
 
-        private async void OnIngresarClicked(object sender, EventArgs e)
+        try
         {
-            string usuario = UsuarioEntry.Text;
-            string clave = ContrasenaEntry.Text;
+            var socio = await databaseService.ValidarCredencialesAsync(
+                usuario,
+                clave);
 
-            if (usuario != "lmorales@gmail.com" || clave != "1234")
+            if (socio == null)
             {
-                await DisplayAlertAsync("Error", "Por favor, ingrese usuario y contraseña.", "OK");
+                await DisplayAlertAsync(
+                    "Acceso denegado",
+                    "El correo electrónico o la contraseña son incorrectos, o el socio no está activo.",
+                    "Aceptar");
+
+                return;
             }
 
-            else
-            {
-                await Navigation.PushAsync(new MenuPage());
+            // GUARDAR EL SOCIO QUE INICIÓ SESIÓN
+            SesionActual.Socio = socio;
 
-            }
-
+            // ACCESO AUTORIZADO
+            await Navigation.PushAsync(new MenuPage());
         }
-
-        private async void OnRegistroClicked(object sender, EventArgs e)
+        catch (Exception ex)
         {
-            await Navigation.PushAsync(new RegistroViewsPage());
-        }
-
-
-        protected override void OnAppearing()
-        {
-            base.OnAppearing();
-            UsuarioEntry.Text = string.Empty;
-            ContrasenaEntry.Text = string.Empty;
-        }
-
-        //private void OnLimpiarLoginClicked(object sender, EventArgs e)
-        //{
-        //    UsuarioEntry.Text = "";
-        //    ContrasenaEntry.Text = "";
-        //}
-
-        private async void OnRegresarLoginClicked
-            (object sender, EventArgs e)
-        {
-            await Navigation.PushAsync(new InicioViewsPage());
+            await DisplayAlertAsync(
+                "Error de inicio de sesión",
+                $"No fue posible validar las credenciales.\n{ex.Message}",
+                "Aceptar");
         }
     }
+
+    // IR AL REGISTRO
+    private async void OnRegistroClicked(
+        object sender,
+        EventArgs e)
+    {
+        await Navigation.PushAsync(new RegistroViewsPage());
+    }
+
+    // LIMPIAR CAMPOS AL MOSTRAR LA PANTALLA
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+
+        UsuarioEntry.Text = string.Empty;
+        ContrasenaEntry.Text = string.Empty;
+    }
+
+    // REGRESAR AL INICIO
+    private async void OnRegresarLoginClicked(
+        object sender,
+        EventArgs e)
+    {
+        await Navigation.PushAsync(new InicioViewsPage());
+    }
 }
-
-
-

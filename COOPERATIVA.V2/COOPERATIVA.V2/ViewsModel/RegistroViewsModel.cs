@@ -137,15 +137,35 @@ public partial class RegistroViewsModel : BaseViewsModel
             valido = false;
         }
 
-        if (!string.IsNullOrWhiteSpace(Correo) &&
-            !Regex.IsMatch(
-                Correo.Trim(),
-                @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+        // VALIDAR FORMATO Y CORREO DUPLICADO
+        if (!string.IsNullOrWhiteSpace(Correo))
         {
-            ErrorCorreo =
-                "Introduce un correo electrónico válido.";
+            string correoLimpio = Correo.Trim();
 
-            valido = false;
+            if (!Regex.IsMatch(
+                correoLimpio,
+                @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            {
+                ErrorCorreo =
+                    "Introduce un correo electrónico válido.";
+
+                valido = false;
+            }
+            else
+            {
+                bool correoExiste =
+                    await databaseService.ExisteCorreoAsync(
+                        correoLimpio,
+                        SocioEnEdicion?.Id);
+
+                if (correoExiste)
+                {
+                    ErrorCorreo =
+                        "Ya existe un socio registrado con este correo.";
+
+                    valido = false;
+                }
+            }
         }
 
         if (string.IsNullOrWhiteSpace(Clave))
@@ -202,7 +222,6 @@ public partial class RegistroViewsModel : BaseViewsModel
             }
             else
             {
-                // REGISTRAR NUEVO SOCIO
                 var socio = new Socios
                 {
                     Nombre = nombreFinal,
@@ -215,7 +234,8 @@ public partial class RegistroViewsModel : BaseViewsModel
                     FechaNacimiento = FechaNacimiento,
                     FechaIngreso = DateTime.Today,
                     TipoSocio = "Regular",
-                    Estado = "Activo"
+                    Estado = "Activo",
+                    Rol = "Usuario"
                 };
 
                 await databaseService.InsertarSocioAsync(socio);
@@ -231,13 +251,22 @@ public partial class RegistroViewsModel : BaseViewsModel
         }
         catch (SQLiteException ex)
         {
-            // CONTROL ADICIONAL DE CÉDULAS DUPLICADAS
             if (ex.Message.Contains(
-                "UNIQUE constraint failed",
+                "Socios.Cedula",
                 StringComparison.OrdinalIgnoreCase))
             {
                 ErrorCedula =
                     "Ya existe un socio registrado con esta cédula.";
+
+                return;
+            }
+
+            if (ex.Message.Contains(
+                "Socios.Correo",
+                StringComparison.OrdinalIgnoreCase))
+            {
+                ErrorCorreo =
+                    "Ya existe un socio registrado con este correo.";
 
                 return;
             }

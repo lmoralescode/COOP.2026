@@ -1,5 +1,6 @@
 
 using COOPERATIVA.V2.Model;
+using COOPERATIVA.V2.Services;
 using COOPERATIVA.V2.ViewsModel;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -12,6 +13,9 @@ public partial class PagosViewsPage : ContentPage
         PagosViewsModel.PagosRegistrados;
 
     private Prestamos? _prestamoSeleccionado;
+
+    // Préstamos visibles según el usuario que inició sesión.
+    private readonly ObservableCollection<Prestamos> _prestamosVisibles = new();
 
     // Se conserva la colección, pero ahora comparte
     // la misma instancia del ViewModel.
@@ -29,7 +33,7 @@ public partial class PagosViewsPage : ContentPage
         // Utilizar la colección original del ViewModel.
         _historialPagos = _vm.HistorialPagos;
 
-        PrestamoPicker.ItemsSource = PrestamosViewsModel.Prestamos;
+        PrestamoPicker.ItemsSource = _prestamosVisibles;
 
         PrestamoPicker.ItemDisplayBinding =
             new Binding("DescripcionPrestamo");
@@ -79,107 +83,6 @@ public partial class PagosViewsPage : ContentPage
             $"Estado: {_prestamoSeleccionado.Estado}";
     }
 
-    private async void OnRegistrarPagoClicked(
-        object sender,
-        EventArgs e)
-    {
-        if (_prestamoSeleccionado == null)
-        {
-            await DisplayAlertAsync(
-                "Validación",
-                "Seleccione un préstamo.",
-                "Aceptar");
-            return;
-        }
-
-        if (!int.TryParse(
-            NumeroCuotaEntry.Text,
-            out int numeroCuota) ||
-            numeroCuota <= 0)
-        {
-            await DisplayAlertAsync(
-                "Validación",
-                "Ingrese un número de cuota válido.",
-                "Aceptar");
-            return;
-        }
-
-        if (!decimal.TryParse(
-            MontoPagoEntry.Text,
-            out decimal monto) ||
-            monto <= 0)
-        {
-            await DisplayAlertAsync(
-                "Validación",
-                "Ingrese un monto de pago válido.",
-                "Aceptar");
-            return;
-        }
-
-        if (_prestamoSeleccionado.SaldoPendiente <= 0)
-        {
-            await DisplayAlertAsync(
-                "Préstamo pagado",
-                "Este préstamo ya está completamente pagado.",
-                "Aceptar");
-            return;
-        }
-
-        if (monto > _prestamoSeleccionado.SaldoPendiente)
-        {
-            await DisplayAlertAsync(
-                "Validación",
-                "El pago no puede ser mayor que el saldo pendiente.",
-                "Aceptar");
-            return;
-        }
-
-        if (PagosRegistrados.Any(p =>
-            p.PrestamoId == _prestamoSeleccionado.Id &&
-            p.NumeroCuota == numeroCuota))
-        {
-            await DisplayAlertAsync(
-                "Validación",
-                "Esta cuota ya fue registrada.",
-                "Aceptar");
-            return;
-        }
-
-        Pagos nuevoPago = new()
-        {
-            Id = PagosRegistrados.Count == 0
-                ? 1
-                : PagosRegistrados.Max(p => p.Id) + 1,
-
-            PrestamoId = _prestamoSeleccionado.Id,
-            NumeroCuota = numeroCuota,
-            SocioNombre = _prestamoSeleccionado.SocioNombre,
-            Monto = monto,
-            Fecha = (DateTime)FechaPagoPicker.Date,
-            Estado = "Pagado"
-        };
-
-        // Actualizar el préstamo.
-        _prestamoSeleccionado.TotalPagado += monto;
-
-        // Registrar el pago en la colección compartida.
-        PagosRegistrados.Add(nuevoPago);
-
-        // Actualizar el resumen del ViewModel y la pantalla.
-        _vm.ActualizarPantalla();
-
-        // Actualizar también el historial.
-        ActualizarResumen();
-        CargarHistorial();
-
-        await DisplayAlertAsync(
-            "Pago registrado",
-            "El pago se registró correctamente.",
-            "Aceptar");
-
-        LimpiarFormulario();
-    }
-
     // Actualizar el historial sin crear otra colección.
     private void CargarHistorial()
     {
@@ -223,20 +126,84 @@ public partial class PagosViewsPage : ContentPage
         FechaPagoPicker.Date = DateTime.Today;
     }
 
-    protected override void OnAppearing()
+    protected override async void OnAppearing()
     {
         base.OnAppearing();
 
-        PrestamoPicker.ItemsSource =
-            PrestamosViewsModel.Prestamos;
-
-        if (_prestamoSeleccionado != null)
+        try
         {
-            ActualizarResumen();
-            CargarHistorial();
-        }
+            // Conservar el identificador del préstamo seleccionado.
+            int? prestamoSeleccionadoId = _prestamoSeleccionado?.Id;
 
-        // Sincronizar el resumen y el historial del ViewModel.
-        _vm.ActualizarPantalla();
+            // Recuperar los pagos y préstamos guardados en SQLite.
+            await _vm.CargarPagosDesdeBaseDatosAsync();
+
+            // Actualizar la lista de préstamos visibles.
+            _prestamosVisibles.Clear();
+
+            if (SesionActual.EsAdministrador)
+            {
+                // El administrador puede visualizar todos los préstamos.
+                foreach (var prestamo in PrestamosViewsModel.Prestamos)
+                {
+                    _prestamosVisibles.Add(prestamo);
+                }
+            }
+            else if (SesionActual.Socio != null)
+            {
+                // El usuario normal solamente verá sus propios préstamos.
+                foreach (var prestamo in PrestamosViewsModel.Prestamos)
+                {
+                    if (string.Equals(
+                        prestamo.SocioCedula,
+                        SesionActual.Socio.Cedula,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        _prestamosVisibles.Add(prestamo);
+                    }
+                }
+            }
+
+            // Actualizar el selector de préstamos.
+            PrestamoPicker.ItemsSource = null;
+            PrestamoPicker.ItemsSource = _prestamosVisibles;
+
+            // Comprobar si el préstamo seleccionado sigue disponible.
+            Prestamos? prestamoActual = null;
+
+            if (prestamoSeleccionadoId.HasValue)
+            {
+                prestamoActual = _prestamosVisibles
+                    .FirstOrDefault(p =>
+                        p.Id == prestamoSeleccionadoId.Value);
+            }
+
+            if (prestamoActual != null)
+            {
+                _prestamoSeleccionado = prestamoActual;
+                PrestamoPicker.SelectedItem = prestamoActual;
+                _vm.PrestamoSeleccionado = prestamoActual;
+
+                ActualizarResumen();
+                CargarHistorial();
+            }
+            else
+            {
+                _prestamoSeleccionado = null;
+                PrestamoPicker.SelectedItem = null;
+
+                LimpiarResumen();
+            }
+
+            // Sincronizar el resumen y el historial del ViewModel.
+            _vm.ActualizarPantalla();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(
+                "Error",
+                $"No se pudieron cargar los pagos: {ex.Message}",
+                "Aceptar");
+        }
     }
 }

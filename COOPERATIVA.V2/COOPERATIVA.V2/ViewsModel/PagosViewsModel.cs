@@ -1,16 +1,19 @@
-﻿
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using COOPERATIVA.V2.Model;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
 using System.Linq;
+using COOPERATIVA.V2.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace COOPERATIVA.V2.ViewsModel;
 
 public partial class PagosViewsModel : BaseViewsModel
 {
+    private readonly DatabaseService _databaseService;
+
     // Colección compartida de pagos.
     public static ObservableCollection<Pagos> PagosRegistrados { get; } = new();
 
@@ -53,6 +56,15 @@ public partial class PagosViewsModel : BaseViewsModel
 
     public PagosViewsModel()
     {
+        var servicios = Application.Current?
+            .Handler?
+            .MauiContext?
+            .Services;
+
+        _databaseService = servicios?.GetService<DatabaseService>()
+            ?? throw new InvalidOperationException(
+                "No se pudo obtener el servicio de base de datos.");
+
         PagosRegistrados.CollectionChanged +=
             PagosRegistrados_CollectionChanged;
 
@@ -64,6 +76,47 @@ public partial class PagosViewsModel : BaseViewsModel
     {
         ActualizarResumen();
         CargarHistorial();
+    }
+
+    // Cargar los pagos almacenados en SQLite.
+    public async Task CargarPagosDesdeBaseDatosAsync()
+    {
+        try
+        {
+            await _databaseService.InitializeAsync();
+
+            // Primero recuperar los préstamos guardados.
+            var prestamos = await _databaseService.ObtenerPrestamosAsync();
+
+            PrestamosViewsModel.Prestamos.Clear();
+
+            foreach (var prestamo in prestamos)
+            {
+                PrestamosViewsModel.Prestamos.Add(prestamo);
+            }
+
+            // Después recuperar los pagos.
+            PagosRegistrados.Clear();
+
+            foreach (var prestamo in PrestamosViewsModel.Prestamos)
+            {
+                var pagos = await _databaseService
+                    .ObtenerPagosPorPrestamoAsync(prestamo.Id);
+
+                foreach (var pago in pagos)
+                {
+                    PagosRegistrados.Add(pago);
+                }
+            }
+
+            ActualizarPantalla();
+        }
+        catch (Exception ex)
+        {
+            MensajeExito = "";
+            ErrorPrestamo =
+                $"No se pudieron cargar los pagos: {ex.Message}";
+        }
     }
 
     // Detectar cuando se registra un nuevo pago.
@@ -105,7 +158,7 @@ public partial class PagosViewsModel : BaseViewsModel
             $"Estado: {PrestamoSeleccionado.Estado}";
     }
 
-    // Cargar únicamente los pagos del préstamo seleccionado.
+    // Cargar únicamente los pagos de préstamos existentes.
     private void CargarHistorial()
     {
         HistorialPagos.Clear();
@@ -113,8 +166,20 @@ public partial class PagosViewsModel : BaseViewsModel
         if (PrestamoSeleccionado == null)
             return;
 
+        // Comprobar que el préstamo todavía existe.
+        bool prestamoExiste = ListaPrestamos.Any(p =>
+            p.Id == PrestamoSeleccionado.Id);
+
+        if (!prestamoExiste)
+        {
+            PrestamoSeleccionado = null;
+            return;
+        }
+
         var pagos = PagosRegistrados
-            .Where(p => p.PrestamoId == PrestamoSeleccionado.Id)
+            .Where(p =>
+                p.PrestamoId == PrestamoSeleccionado.Id &&
+                ListaPrestamos.Any(pr => pr.Id == p.PrestamoId))
             .OrderBy(p => p.NumeroCuota)
             .ToList();
 
@@ -126,7 +191,7 @@ public partial class PagosViewsModel : BaseViewsModel
 
     // Registrar un nuevo pago.
     [RelayCommand]
-    private void RegistrarPago()
+    private async Task RegistrarPago()
     {
         ErrorPrestamo = "";
         ErrorNumeroCuota = "";
@@ -200,10 +265,6 @@ public partial class PagosViewsModel : BaseViewsModel
         // Crear el registro.
         var nuevoPago = new Pagos
         {
-            Id = PagosRegistrados.Count == 0
-                ? 1
-                : PagosRegistrados.Max(p => p.Id) + 1,
-
             PrestamoId = prestamo.Id,
             NumeroCuota = numeroCuota,
             SocioNombre = prestamo.SocioNombre,
@@ -212,20 +273,31 @@ public partial class PagosViewsModel : BaseViewsModel
             Estado = "Pagado"
         };
 
-        // Actualizar el préstamo.
-        prestamo.TotalPagado += monto;
+        try
+        {
+            // Registrar el pago en SQLite.
+            nuevoPago = await _databaseService.RegistrarPagoAsync(nuevoPago);
 
-        // Registrar el pago en la colección compartida.
-        PagosRegistrados.Add(nuevoPago);
+            // Actualizar el préstamo en memoria.
+            // SQLite ya actualizó el registro permanente.
+            prestamo.TotalPagado += monto;
 
-        // Actualizar los datos de pantalla.
-        ActualizarResumen();
-        CargarHistorial();
+            // Registrar el pago en la colección compartida.
+            PagosRegistrados.Add(nuevoPago);
 
-        MensajeExito =
-            $"El pago de la cuota {numeroCuota} se registró correctamente.";
+            // Actualizar los datos de pantalla.
+            ActualizarResumen();
+            CargarHistorial();
 
-        LimpiarFormulario();
+            MensajeExito =
+                $"El pago de la cuota {numeroCuota} se registró correctamente.";
+
+            LimpiarFormulario();
+        }
+        catch (Exception ex)
+        {
+            ErrorPrestamo = ex.Message;
+        }
     }
 
     // Limpiar los campos después del registro.
