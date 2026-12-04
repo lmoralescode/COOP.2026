@@ -1,3 +1,4 @@
+
 using COOPERATIVA.V2.Services;
 
 namespace COOPERATIVA.V2.Views;
@@ -10,6 +11,9 @@ public partial class MenuPage : ContentPage
 
         // MOSTRAR SOCIOS SOLAMENTE AL ADMINISTRADOR
         SociosCard.IsVisible = SesionActual.EsAdministrador;
+
+        // MOSTRAR ESTADÍSTICAS SOLAMENTE AL ADMINISTRADOR
+        EstadisticasCard.IsVisible = SesionActual.EsAdministrador;
     }
 
     private async void OnSociosClicked(object sender, EventArgs e)
@@ -42,6 +46,12 @@ public partial class MenuPage : ContentPage
             return;
 
         await Navigation.PushAsync(new EstadisticasViewsPage());
+    }
+
+    // ABRIR RECORDATORIOS DE CUOTAS
+    private async void OnRecordatoriosClicked(object sender, EventArgs e)
+    {
+        await Navigation.PushAsync(new RecordatoriosViewsPage());
     }
 
     private async void OnCerrarSesionClicked(object sender, EventArgs e)
