@@ -35,6 +35,15 @@ public partial class MenuPage : ContentPage
         await Navigation.PushAsync(new PagosViewsPage());
     }
 
+    // ABRIR ESTADÍSTICAS FINANCIERAS
+    private async void OnEstadisticasClicked(object sender, EventArgs e)
+    {
+        if (!SesionActual.EsAdministrador)
+            return;
+
+        await Navigation.PushAsync(new EstadisticasViewsPage());
+    }
+
     private async void OnCerrarSesionClicked(object sender, EventArgs e)
     {
         // CERRAR LA SESIÓN ACTUAL
