@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="COOPERATIVA.V2.Views.EstadisticasViewsPage"
+             Title="Estadísticas financieras"
+             BackgroundColor="#F3F8F4"
+             NavigationPage.HasNavigationBar="False">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="20"
+                             Spacing="20">
+
+            <!-- ENCABEZADO -->
+            <Border BackgroundColor="#087443"
+                    StrokeThickness="0"
+                    Padding="20">
+
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="18"/>
+                </Border.StrokeShape>
+
+                <VerticalStackLayout Spacing="8">
+
+                    <Label Text="PANEL FINANCIERO"
+                           TextColor="#C8E9D5"
+                           FontSize="12"
+                           FontAttributes="Bold"/>
+
+                    <Label Text="Estadísticas financieras"
+                           TextColor="White"
+                           FontSize="25"
+                           FontAttributes="Bold"/>
+
+                    <Label Text="Resumen general de la cooperativa"
+                           TextColor="White"
+                           FontSize="13"/>
+
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- INDICADORES PRINCIPALES -->
+            <Label Text="RESUMEN GENERAL"
+                   TextColor="#064D32"
+                   FontSize="15"
+                   FontAttributes="Bold"/>
+
+            <Grid ColumnDefinitions="*,*"
+                  RowDefinitions="Auto,Auto"
+                  ColumnSpacing="12"
+                  RowSpacing="12">
+
+                <!-- SOCIOS -->
+                <Border Grid.Row="0"
+                        Grid.Column="0"
+                        BackgroundColor="White"
+                        Stroke="#E3F3E9"
+                        Padding="15">
+
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="15"/>
+                    </Border.StrokeShape>
+
+                    <VerticalStackLayout Spacing="8">
+
+                        <Label Text="SOCIOS"
+                               TextColor="#648071"
+                               FontSize="12"
+                               FontAttributes="Bold"/>
+
+                        <Label Text="{Binding TotalSocios}"
+                               TextColor="#064D32"
+                               FontSize="27"
+                               FontAttributes="Bold"/>
+
+                        <Label Text="Registrados"
+                               TextColor="#648071"
+                               FontSize="12"/>
+
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- AHORROS -->
+                <Border Grid.Row="0"
+                        Grid.Column="1"
+                        BackgroundColor="White"
+                        Stroke="#E3F3E9"
+                        Padding="15">
+
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="15"/>
+                    </Border.StrokeShape>
+
+                    <VerticalStackLayout Spacing="8">
+
+                        <Label Text="AHORROS"
+                               TextColor="#648071"
+                               FontSize="12"
+                               FontAttributes="Bold"/>
+
+                        <Label Text="{Binding AhorrosAcumuladosTexto}"
+                               TextColor="#087443"
+                               FontSize="21"
+                               FontAttributes="Bold"/>
+
+                        <Label Text="Balance acumulado"
+                               TextColor="#648071"
+                               FontSize="12"/>
+
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- PRÉSTAMOS -->
+                <Border Grid.Row="1"
+                        Grid.Column="0"
+                        BackgroundColor="White"
+                        Stroke="#E3F3E9"
+                        Padding="15">
+
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="15"/>
+                    </Border.StrokeShape>
+
+                    <VerticalStackLayout Spacing="8">
+
+                        <Label Text="PRÉSTAMOS ACTIVOS"
+                               TextColor="#648071"
+                               FontSize="12"
+                               FontAttributes="Bold"/>
+
+                        <Label Text="{Binding PrestamosActivos}"
+                               TextColor="#087443"
+                               FontSize="27"
+                               FontAttributes="Bold"/>
+
+                        <Label Text="Por recuperar"
+                               TextColor="#648071"
+                               FontSize="12"/>
+
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- PAGOS -->
+                <Border Grid.Row="1"
+                        Grid.Column="1"
+                        BackgroundColor="White"
+                        Stroke="#E3F3E9"
+                        Padding="15">
+
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="15"/>
+                    </Border.StrokeShape>
+
+                    <VerticalStackLayout Spacing="8">
+
+                        <Label Text="PAGOS RECIBIDOS"
+                               TextColor="#648071"
+                               FontSize="12"
+                               FontAttributes="Bold"/>
+
+                        <Label Text="{Binding TotalPagosTexto}"
+                               TextColor="#087443"
+                               FontSize="21"
+                               FontAttributes="Bold"/>
+
+                        <Label Text="Total recaudado"
+                               TextColor="#648071"
+                               FontSize="12"/>
+
+                    </VerticalStackLayout>
+                </Border>
+
+            </Grid>
+
+            <!-- MOVIMIENTOS DE AHORRO -->
+            <Border BackgroundColor="White"
+                    Stroke="#E3F3E9"
+                    Padding="18">
+
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="15"/>
+                </Border.StrokeShape>
+
+                <VerticalStackLayout Spacing="14">
+
+                    <Label Text="MOVIMIENTOS DE AHORRO"
+                           TextColor="#064D32"
+                           FontSize="15"
+                           FontAttributes="Bold"/>
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Depósitos"
+                               TextColor="#648071"/>
+
+                        <Label Grid.Column="1"
+                               Text="{Binding TotalDepositosTexto}"
+                               TextColor="#087443"
+                               FontAttributes="Bold"/>
+                    </Grid>
+
+                    <ProgressBar Progress="{Binding PorcentajeDepositos}"
+                                 ProgressColor="#087443"/>
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Retiros"
+                               TextColor="#648071"/>
+
+                        <Label Grid.Column="1"
+                               Text="{Binding TotalRetirosTexto}"
+                               TextColor="#C44747"
+                               FontAttributes="Bold"/>
+                    </Grid>
+
+                    <ProgressBar Progress="{Binding PorcentajeRetiros}"
+                                 ProgressColor="#D96B6B"/>
+
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- RESUMEN DE PRÉSTAMOS -->
+            <Border BackgroundColor="White"
+                    Stroke="#E3F3E9"
+                    Padding="18">
+
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="15"/>
+                </Border.StrokeShape>
+
+                <VerticalStackLayout Spacing="15">
+
+                    <Label Text="RESUMEN DE PRÉSTAMOS"
+                           TextColor="#064D32"
+                           FontSize="15"
+                           FontAttributes="Bold"/>
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Capital concedido"
+                               TextColor="#648071"/>
+
+                        <Label Grid.Column="1"
+                               Text="{Binding TotalPrestadoTexto}"
+                               TextColor="#183B2B"
+                               FontAttributes="Bold"/>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Saldo pendiente"
+                               TextColor="#648071"/>
+
+                        <Label Grid.Column="1"
+                               Text="{Binding SaldoPendienteTexto}"
+                               TextColor="#C47A24"
+                               FontAttributes="Bold"/>
+                    </Grid>
+
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- ACTUALIZACIÓN -->
+            <Button Text="Actualizar estadísticas"
+                    BackgroundColor="#087443"
+                    TextColor="White"
+                    CornerRadius="12"
+                    HeightRequest="52"
+                    Command="{Binding CargarEstadisticasCommand}"/>
+
+            <Label Text="Información financiera obtenida de la base de datos SQLite."
+                   TextColor="#789083"
+                   FontSize="11"
+                   HorizontalTextAlignment="Center"/>
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>
