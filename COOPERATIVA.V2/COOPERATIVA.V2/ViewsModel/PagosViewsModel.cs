@@ -159,6 +159,7 @@ public partial class PagosViewsModel : BaseViewsModel
     }
 
     // Cargar únicamente los pagos de préstamos existentes.
+    // Cargar únicamente los pagos de préstamos existentes.
     private void CargarHistorial()
     {
         HistorialPagos.Clear();
@@ -171,6 +172,18 @@ public partial class PagosViewsModel : BaseViewsModel
             p.Id == PrestamoSeleccionado.Id);
 
         if (!prestamoExiste)
+        {
+            PrestamoSeleccionado = null;
+            return;
+        }
+
+        // Comprobar que el préstamo pertenece al usuario conectado.
+        if (!SesionActual.EsAdministrador &&
+            (SesionActual.Socio == null ||
+             !string.Equals(
+                 PrestamoSeleccionado.SocioCedula,
+                 SesionActual.Socio.Cedula,
+                 StringComparison.OrdinalIgnoreCase)))
         {
             PrestamoSeleccionado = null;
             return;
@@ -232,6 +245,20 @@ public partial class PagosViewsModel : BaseViewsModel
             return;
 
         Prestamos prestamo = PrestamoSeleccionado!;
+
+        // PROTEGER LOS PAGOS SEGÚN EL USUARIO QUE INICIÓ SESIÓN.
+        if (!SesionActual.EsAdministrador &&
+            (SesionActual.Socio == null ||
+             !string.Equals(
+                 prestamo.SocioCedula,
+                 SesionActual.Socio.Cedula,
+                 StringComparison.OrdinalIgnoreCase)))
+        {
+            ErrorPrestamo =
+                "No tienes permiso para registrar pagos de otro socio.";
+
+            return;
+        }
 
         // Comprobar si la cuota ya fue pagada.
         if (PagosRegistrados.Any(p =>
