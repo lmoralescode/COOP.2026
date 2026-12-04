@@ -2,6 +2,8 @@
 using SQLite;
 using Microsoft.Maui.Storage;
 using COOPERATIVA.V2.Model;
+using COOPERATIVA.V2.Services;
+using System;
 
 namespace COOPERATIVA.V2.Services;
 
@@ -157,6 +159,23 @@ public class DatabaseService
     {
         await InitializeAsync();
 
+        // PROTEGER LA CUENTA PRINCIPAL DE ADMINISTRADOR.
+        if (string.Equals(
+                socio.Correo?.Trim(),
+                CorreoAdministrador,
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                socio.Cedula?.Trim(),
+                CedulaAdministrador,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "No se puede registrar otra cuenta con los datos del administrador principal.");
+        }
+
+        // TODOS LOS SOCIOS NUEVOS SE REGISTRAN COMO USUARIOS.
+        socio.Rol = "Usuario";
+
         return await _database.InsertAsync(socio);
     }
 
@@ -164,6 +183,53 @@ public class DatabaseService
     public async Task<int> ActualizarSocioAsync(Socios socio)
     {
         await InitializeAsync();
+
+        // BUSCAR EL REGISTRO ORIGINAL EN LA BASE DE DATOS.
+        var socioOriginal = await _database.Table<Socios>()
+            .Where(s => s.Id == socio.Id)
+            .FirstOrDefaultAsync();
+
+        if (socioOriginal == null)
+        {
+            throw new InvalidOperationException(
+                "El socio que deseas actualizar no existe.");
+        }
+
+        // VERIFICAR QUE EL USUARIO TENGA PERMISO PARA EDITAR.
+        if (!SesionActual.EsAdministrador)
+        {
+            if (SesionActual.Socio == null ||
+                socioOriginal.Id != SesionActual.Socio.Id)
+            {
+                throw new InvalidOperationException(
+                    "No tienes permiso para modificar los datos de otro socio.");
+            }
+
+            // IMPEDIR QUE UN USUARIO CAMBIE SU PROPIO ROL.
+            socio.Rol = socioOriginal.Rol;
+        }
+
+        // PROTEGER LA IDENTIDAD DE LA CUENTA PRINCIPAL.
+        if (string.Equals(
+                socioOriginal.Correo?.Trim(),
+                CorreoAdministrador,
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                socioOriginal.Cedula?.Trim(),
+                CedulaAdministrador,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            if (!SesionActual.EsAdministrador)
+            {
+                throw new InvalidOperationException(
+                    "No tienes permiso para modificar la cuenta principal de administrador.");
+            }
+
+            // CONSERVAR LOS DATOS PROTEGIDOS DEL ADMINISTRADOR.
+            socio.Rol = "Administrador";
+            socio.Correo = CorreoAdministrador;
+            socio.Cedula = CedulaAdministrador;
+        }
 
         return await _database.UpdateAsync(socio);
     }
@@ -173,6 +239,13 @@ public class DatabaseService
     public async Task<int> EliminarSocioAsync(Socios socio)
     {
         await InitializeAsync();
+
+        // PROTEGER LA ELIMINACIÓN DE SOCIOS.
+        if (!SesionActual.EsAdministrador)
+        {
+            throw new InvalidOperationException(
+                "No tienes permiso para eliminar socios.");
+        }
 
         // PROTEGER LA CUENTA PRINCIPAL DE ADMINISTRADOR
         if (string.Equals(
@@ -190,29 +263,42 @@ public class DatabaseService
         // ELIMINAR TODOS LOS REGISTROS EN UNA SOLA TRANSACCIÓN
         await _database.RunInTransactionAsync(connection =>
         {
-            // ELIMINAR PAGOS CUYOS PRÉSTAMOS YA NO EXISTEN
+            // ELIMINAR LOS PAGOS DEL SOCIO.
             connection.Execute(@"
-                DELETE FROM Pagos
-                WHERE PrestamoId NOT IN (
-                    SELECT Id FROM Prestamos
-                );
+            DELETE FROM Pagos
+            WHERE PrestamoId IN (
+                SELECT Id FROM Prestamos
+                WHERE SocioCedula = ?
+            );
+        ", socio.Cedula);
 
-            ", socio.Cedula);
+            // ELIMINAR LOS PRÉSTAMOS DEL SOCIO.
+            connection.Execute(
+                "DELETE FROM Prestamos WHERE SocioCedula = ?",
+                socio.Cedula);
 
-            // ELIMINAR PRÉSTAMOS CUYOS SOCIOS YA NO EXISTEN
-            connection.Execute(@"
-                DELETE FROM Prestamos
-                WHERE SocioCedula NOT IN (
-                    SELECT Cedula FROM Socios
-                );
-            ");
-
-            // ELIMINAR LOS AHORROS Y RETIROS DEL SOCIO
+            // ELIMINAR LOS AHORROS Y RETIROS DEL SOCIO.
             connection.Execute(
                 "DELETE FROM Ahorros WHERE SocioCedula = ?",
                 socio.Cedula);
 
-            // ELIMINAR EL SOCIO
+            // ELIMINAR PAGOS CUYOS PRÉSTAMOS YA NO EXISTEN.
+            connection.Execute(@"
+            DELETE FROM Pagos
+            WHERE PrestamoId NOT IN (
+                SELECT Id FROM Prestamos
+            );
+        ");
+
+            // ELIMINAR PRÉSTAMOS CUYOS SOCIOS YA NO EXISTEN.
+            connection.Execute(@"
+            DELETE FROM Prestamos
+            WHERE SocioCedula NOT IN (
+                SELECT Cedula FROM Socios
+            );
+        ");
+
+            // ELIMINAR EL SOCIO.
             resultado = connection.Delete<Socios>(socio.Id);
         });
 
@@ -318,6 +404,18 @@ public class DatabaseService
                 throw new InvalidOperationException(
                     "El socio seleccionado no existe en la base de datos.");
 
+            // Verificar que la cuenta de ahorro pertenece al usuario conectado.
+            if (!SesionActual.EsAdministrador &&
+                (SesionActual.Socio == null ||
+                 !string.Equals(
+                     socio.Cedula, 
+                     SesionActual.Socio.Cedula,
+                     StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException(
+                    "No tienes permiso para registrar movimientos de ahorro de otro socio.");
+            }
+
             if (movimiento.Monto <= 0)
                 throw new InvalidOperationException(
                     "El monto debe ser mayor que cero.");
@@ -398,9 +496,14 @@ public class DatabaseService
             // SQLite genera el identificador automáticamente.
             connection.Insert(prestamo);
 
-            // Generar el número utilizando el ID asignado.
+            // Generar el número incluyendo el nombre del socio y el ID.
+            string nombreSocio = socio.Nombre
+                .Trim()
+                .ToUpperInvariant()
+                .Replace(" ", "");
+
             prestamo.NumeroPrestamo =
-                $"PRE-{prestamo.Id:0000}";
+                $"PRE-{nombreSocio}-{prestamo.Id:0000}";
 
             connection.Update(prestamo);
         });
@@ -438,6 +541,18 @@ public class DatabaseService
             if (prestamo == null)
                 throw new InvalidOperationException(
                     "El préstamo seleccionado no existe.");
+
+            // Verificar que el préstamo pertenece al usuario conectado.
+            if (!SesionActual.EsAdministrador &&
+                (SesionActual.Socio == null ||
+                 !string.Equals(
+                     prestamo.SocioCedula,
+                     SesionActual.Socio.Cedula,
+                     StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException(
+                    "No tienes permiso para registrar pagos de otro socio.");
+            }
 
             if (pago.NumeroCuota <= 0)
                 throw new InvalidOperationException(
