@@ -66,8 +66,13 @@ public partial class EstadisticasViewsModel : BaseViewsModel
             Cargando = true;
             MensajeError = string.Empty;
 
+            int pagosEliminados =
+                await _databaseService.LimpiarPagosAsync();
+
             var estadisticas = await _databaseService
                 .ObtenerEstadisticasFinancierasAsync();
+
+            await _databaseService.LimpiarMovimientosAhorroAsync();
 
             TotalSocios = estadisticas.TotalSocios;
 
@@ -121,6 +126,7 @@ public partial class EstadisticasViewsModel : BaseViewsModel
         {
             Cargando = false;
         }
+
     }
 
     // FORMATEAR LOS VALORES MONETARIOS.

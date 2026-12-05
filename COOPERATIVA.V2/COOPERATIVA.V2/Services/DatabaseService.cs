@@ -29,9 +29,6 @@ public class DatabaseService
         _database = new SQLiteAsyncConnection(databasePath);
     }
 
-
-
-
     // Inicialización de la base de datos.
     public async Task InitializeAsync()
     {
@@ -722,5 +719,30 @@ public class DatabaseService
         );
     }
 
+    // LIMPIAR LOS MOVIMIENTOS INCORRECTOS DE AHORROS.
+    public async Task<int> LimpiarMovimientosAhorroAsync()
+    {
+        await InitializeAsync();
+
+        if (!SesionActual.EsAdministrador)
+            throw new InvalidOperationException(
+                "Solo el administrador puede limpiar los movimientos de ahorro.");
+
+        return await _database.ExecuteAsync(
+            "DELETE FROM Ahorros;");
+    }
+
+    // LIMPIAR LOS PAGOS INCORRECTOS.
+    public async Task<int> LimpiarPagosAsync()
+    {
+        await InitializeAsync();
+
+        if (!SesionActual.EsAdministrador)
+            throw new InvalidOperationException(
+                "Solo el administrador puede limpiar los pagos.");
+
+        return await _database.ExecuteAsync(
+            "DELETE FROM Pagos;");
+    }
 
 }
