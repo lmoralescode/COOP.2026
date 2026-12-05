@@ -25,7 +25,7 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- CERRAR SESIÓN ARRIBA -->
+                <!-- CERRAR SESIÓN -->
                 <Grid Grid.Row="0"
                       ColumnDefinitions="*,Auto"
                       Margin="0,0,0,20">
@@ -65,10 +65,9 @@
 
                         </HorizontalStackLayout>
                     </Border>
-
                 </Grid>
 
-                <!-- TITULO -->
+                <!-- TÍTULO -->
                 <VerticalStackLayout Grid.Row="1"
                                      Spacing="10">
 
@@ -89,15 +88,13 @@
                            HorizontalTextAlignment="Center"/>
 
                 </VerticalStackLayout>
-
             </Grid>
 
-            <!-- CONTENIDO -->
-            <VerticalStackLayout
-                Margin="18,-40,18,25"
-                Spacing="18">
+            <!-- CONTENIDO PRINCIPAL -->
+            <VerticalStackLayout Margin="18,-40,18,25"
+                                 Spacing="18">
 
-                <!-- TARJETA DE BIENVENIDA -->
+                <!-- BIENVENIDA -->
                 <Border BackgroundColor="White"
                         StrokeThickness="0"
                         StrokeShape="RoundRectangle 22"
@@ -106,9 +103,8 @@
                     <Grid ColumnDefinitions="*,Auto"
                           ColumnSpacing="10">
 
-                        <VerticalStackLayout
-                            VerticalOptions="Center"
-                            Spacing="5">
+                        <VerticalStackLayout VerticalOptions="Center"
+                                             Spacing="5">
 
                             <Label Text="¡Hola! 👋"
                                    FontSize="21"
@@ -132,13 +128,11 @@
                                    FontSize="29"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"/>
-
                         </Border>
-
                     </Grid>
                 </Border>
 
-                <!-- TITULO MODULOS -->
+                <!-- TÍTULO DE MÓDULOS -->
                 <VerticalStackLayout Spacing="4">
 
                     <Label Text="Módulos de gestión"
@@ -152,21 +146,21 @@
 
                 </VerticalStackLayout>
 
-                <!-- TARJETAS -->
+                <!-- GRID DE TARJETAS -->
                 <Grid ColumnDefinitions="*,*"
-                      RowDefinitions="Auto,Auto"
+                      RowDefinitions="Auto,Auto,Auto,Auto"
                       ColumnSpacing="13"
                       RowSpacing="13">
 
                     <!-- SOCIOS -->
                     <Border x:Name="SociosCard"
-                        Grid.Row="0"
-                        Grid.Column="0"
-                        BackgroundColor="White"
-                        Stroke="#DCE9DF"
-                        StrokeThickness="1"
-                        StrokeShape="RoundRectangle 20"
-                        Padding="15">
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            BackgroundColor="White"
+                            Stroke="#DCE9DF"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 20"
+                            Padding="15">
 
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Tapped="OnSociosClicked"/>
@@ -249,7 +243,7 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- PRESTAMOS -->
+                    <!-- PRÉSTAMOS -->
                     <Border Grid.Row="1"
                             Grid.Column="0"
                             BackgroundColor="White"
@@ -339,6 +333,107 @@
                         </VerticalStackLayout>
                     </Border>
 
+                    <!-- RECORDATORIOS DE CUOTAS -->
+                    <Border Grid.Row="2"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="2"
+                            BackgroundColor="White"
+                            Stroke="#DCE9DF"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 20"
+                            Padding="15">
+
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnRecordatoriosClicked"/>
+                        </Border.GestureRecognizers>
+
+                        <HorizontalStackLayout Spacing="15"
+                                               VerticalOptions="Center">
+
+                            <Border BackgroundColor="#E3F3E9"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 15"
+                                    WidthRequest="58"
+                                    HeightRequest="58">
+
+                                <Label Text="🔔"
+                                       FontSize="30"
+                                       HorizontalOptions="Center"
+                                       VerticalOptions="Center"/>
+                            </Border>
+
+                            <VerticalStackLayout Spacing="6"
+                                                 VerticalOptions="Center">
+
+                                <Label Text="Recordatorios de cuotas"
+                                       FontSize="18"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource VerdeOscuro}"/>
+
+                                <Label Text="Consulta cuotas próximas, vencidas y pagadas"
+                                       FontSize="12"
+                                       TextColor="#718078"/>
+
+                                <Label Text="Consultar recordatorios  →"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource VerdePrincipal}"/>
+
+                            </VerticalStackLayout>
+                        </HorizontalStackLayout>
+                    </Border>
+
+                    <!-- ESTADÍSTICAS FINANCIERAS -->
+                    <Border x:Name="EstadisticasCard"
+                            Grid.Row="3"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="2"
+                            BackgroundColor="White"
+                            Stroke="#DCE9DF"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 20"
+                            Padding="15">
+
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnEstadisticasClicked"/>
+                        </Border.GestureRecognizers>
+
+                        <HorizontalStackLayout Spacing="15"
+                                               VerticalOptions="Center">
+
+                            <Border BackgroundColor="#E3F3E9"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 15"
+                                    WidthRequest="58"
+                                    HeightRequest="58">
+
+                                <Label Text="📊"
+                                       FontSize="30"
+                                       HorizontalOptions="Center"
+                                       VerticalOptions="Center"/>
+                            </Border>
+
+                            <VerticalStackLayout Spacing="6"
+                                                 VerticalOptions="Center">
+
+                                <Label Text="Estadísticas financieras"
+                                       FontSize="18"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource VerdeOscuro}"/>
+
+                                <Label Text="Resumen general de la cooperativa"
+                                       FontSize="12"
+                                       TextColor="#718078"/>
+
+                                <Label Text="Consultar estadísticas  →"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource VerdePrincipal}"/>
+
+                            </VerticalStackLayout>
+                        </HorizontalStackLayout>
+                    </Border>
+
                 </Grid>
 
                 <!-- MENSAJE INFERIOR -->
@@ -362,8 +457,6 @@
                 </Border>
 
             </VerticalStackLayout>
-
         </VerticalStackLayout>
     </ScrollView>
-
 </ContentPage>

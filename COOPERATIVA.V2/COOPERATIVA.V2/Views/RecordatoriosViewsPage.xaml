@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<ContentPage
+    x:Class="COOPERATIVA.V2.Views.RecordatoriosViewsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    NavigationPage.HasNavigationBar="False"
+    BackgroundColor="#F3F8F4">
+
+    <Grid Padding="20"
+          RowDefinitions="Auto,Auto,*"
+          RowSpacing="18">
+
+        <!-- ENCABEZADO -->
+        <VerticalStackLayout Grid.Row="0"
+                             Spacing="5">
+
+            <Label Text="GESTIÓN FINANCIERA"
+                   FontSize="12"
+                   FontAttributes="Bold"
+                   TextColor="#087443"
+                   CharacterSpacing="1.5"/>
+
+            <Label Text="Recordatorios de cuotas"
+                   FontSize="25"
+                   FontAttributes="Bold"
+                   TextColor="#183B2B"/>
+
+            <Label Text="Control de vencimientos y pagos de préstamos"
+                   FontSize="13"
+                   TextColor="#687B70"/>
+
+            <Button Text="Actualizar recordatorios"
+                    Command="{Binding CargarRecordatoriosCommand}"
+                    BackgroundColor="#087443"
+                    TextColor="White"
+                    CornerRadius="12"
+                    HeightRequest="45"
+                    Margin="0,8,0,0"/>
+        </VerticalStackLayout>
+
+        <!-- RESUMEN DE CUOTAS -->
+        <Grid Grid.Row="1"
+              ColumnDefinitions="*,*,*"
+              ColumnSpacing="8">
+
+            <Border Grid.Column="0"
+                    BackgroundColor="#E3F3E9"
+                    StrokeThickness="0"
+                    Padding="10"
+                    StrokeShape="RoundRectangle 14">
+
+                <VerticalStackLayout Spacing="5">
+                    <Label Text="Próximas"
+                           FontSize="12"
+                           TextColor="#087443"
+                           FontAttributes="Bold"/>
+
+                    <Label Text="{Binding TotalProximas}"
+                           FontSize="25"
+                           FontAttributes="Bold"
+                           TextColor="#087443"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Grid.Column="1"
+                    BackgroundColor="#FCE9E7"
+                    StrokeThickness="0"
+                    Padding="10"
+                    StrokeShape="RoundRectangle 14">
+
+                <VerticalStackLayout Spacing="5">
+                    <Label Text="Vencidas"
+                           FontSize="12"
+                           TextColor="#C0392B"
+                           FontAttributes="Bold"/>
+
+                    <Label Text="{Binding TotalVencidas}"
+                           FontSize="25"
+                           FontAttributes="Bold"
+                           TextColor="#C0392B"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Grid.Column="2"
+                    BackgroundColor="#E8EDF8"
+                    StrokeThickness="0"
+                    Padding="10"
+                    StrokeShape="RoundRectangle 14">
+
+                <VerticalStackLayout Spacing="5">
+                    <Label Text="Pagadas"
+                           FontSize="12"
+                           TextColor="#365B9D"
+                           FontAttributes="Bold"/>
+
+                    <Label Text="{Binding TotalPagadas}"
+                           FontSize="25"
+                           FontAttributes="Bold"
+                           TextColor="#365B9D"/>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+
+        <!-- LISTADO DE RECORDATORIOS -->
+        <Grid Grid.Row="2"
+              RowDefinitions="Auto,Auto,*"
+              RowSpacing="10">
+
+            <Label Grid.Row="0"
+                   Text="Detalle de cuotas"
+                   FontSize="18"
+                   FontAttributes="Bold"
+                   TextColor="#183B2B"/>
+
+            <Grid Grid.Row="1"
+                  ColumnDefinitions="*,*"
+                  ColumnSpacing="10">
+
+                <Border BackgroundColor="White"
+                        Stroke="#E1EAE3"
+                        StrokeThickness="1"
+                        Padding="12"
+                        StrokeShape="RoundRectangle 12">
+
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Monto vencido"
+                               FontSize="11"
+                               TextColor="#687B70"/>
+
+                        <Label Text="{Binding MontoVencido,
+                               StringFormat='RD$ {0:N2}'}"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="#C0392B"/>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Grid.Column="1"
+                        BackgroundColor="White"
+                        Stroke="#E1EAE3"
+                        StrokeThickness="1"
+                        Padding="12"
+                        StrokeShape="RoundRectangle 12">
+
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Monto próximo"
+                               FontSize="11"
+                               TextColor="#687B70"/>
+
+                        <Label Text="{Binding MontoProximo,
+                               StringFormat='RD$ {0:N2}'}"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="#087443"/>
+                    </VerticalStackLayout>
+                </Border>
+            </Grid>
+
+            <CollectionView Grid.Row="2"
+                            ItemsSource="{Binding Recordatorios}"
+                            SelectionMode="None">
+
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout Padding="25"
+                                         Spacing="10"
+                                         VerticalOptions="Center">
+
+                        <Label Text="No hay cuotas para mostrar."
+                               FontSize="15"
+                               TextColor="#687B70"
+                               HorizontalTextAlignment="Center"/>
+
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+
+                <CollectionView.ItemTemplate>
+                    <DataTemplate>
+
+                        <Border BackgroundColor="White"
+                                Stroke="#E1EAE3"
+                                StrokeThickness="1"
+                                Padding="15"
+                                Margin="0,3,0,9"
+                                StrokeShape="RoundRectangle 14">
+
+                            <Grid ColumnDefinitions="*,Auto"
+                                  RowDefinitions="Auto,Auto,Auto,Auto"
+                                  ColumnSpacing="10"
+                                  RowSpacing="6">
+
+                                <Label Grid.Row="0"
+                                       Text="{Binding Descripcion}"
+                                       FontSize="15"
+                                       FontAttributes="Bold"
+                                       TextColor="#183B2B"/>
+
+                                <Label Grid.Row="1"
+                                       Text="{Binding SocioNombre}"
+                                       FontSize="13"
+                                       TextColor="#687B70"/>
+
+                                <Label Grid.Row="2"
+                                       Text="{Binding FechaVencimientoTexto,
+                                              StringFormat='Vencimiento: {0}'}"
+                                       FontSize="12"
+                                       TextColor="#687B70"/>
+
+                                <Label Grid.Row="3"
+                                       Text="{Binding DetalleEstado}"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="#087443"/>
+
+                                <VerticalStackLayout Grid.Column="1"
+                                                     Grid.RowSpan="4"
+                                                     VerticalOptions="Center"
+                                                     HorizontalOptions="End"
+                                                     Spacing="8">
+
+                                    <Label Text="{Binding MontoCuotaTexto}"
+                                           FontSize="14"
+                                           FontAttributes="Bold"
+                                           TextColor="#183B2B"
+                                           HorizontalTextAlignment="End"/>
+
+                                    <Label Text="{Binding Estado}"
+                                           FontSize="11"
+                                           FontAttributes="Bold"
+                                           TextColor="#087443"
+                                           HorizontalTextAlignment="End"/>
+
+                                </VerticalStackLayout>
+
+                            </Grid>
+                        </Border>
+
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+
+            </CollectionView>
+
+        </Grid>
+
+    </Grid>
+
+</ContentPage>

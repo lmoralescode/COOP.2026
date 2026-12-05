@@ -29,8 +29,6 @@ public class DatabaseService
         _database = new SQLiteAsyncConnection(databasePath);
     }
 
-
-
     // Inicialización de la base de datos.
     public async Task InitializeAsync()
     {
@@ -39,51 +37,12 @@ public class DatabaseService
 
         await _initializationLock.WaitAsync();
 
-        // VERIFICAR SI EXISTE LA CUENTA ADMINISTRADORA
-        var sociosRegistrados = await _database.Table<Socios>().ToListAsync();
-
-        var administrador = sociosRegistrados.FirstOrDefault(s =>
-            string.Equals(
-                s.Correo?.Trim(),
-                CorreoAdministrador,
-                StringComparison.OrdinalIgnoreCase));
-
-        // CREAR LA CUENTA SI FUE ELIMINADA
-        if (administrador == null)
-        {
-            administrador = new Socios
-            {
-                Nombre = "Administrador",
-                Apellidos = "Principal",
-                Cedula = CedulaAdministrador,
-                Telefono = string.Empty,
-                Direccion = string.Empty,
-                Correo = CorreoAdministrador,
-                Clave = ClaveAdministrador,
-                FechaNacimiento = DateTime.Today,
-                FechaIngreso = DateTime.Today,
-                TipoSocio = "Regular",
-                Estado = "Activo",
-                Rol = "Administrador"
-            };
-
-            await _database.InsertAsync(administrador);
-        }
-        else
-        {
-            // RESTABLECER LOS DATOS PROTEGIDOS
-            administrador.Rol = "Administrador";
-            administrador.Clave = ClaveAdministrador;
-            administrador.Estado = "Activo";
-
-            await _database.UpdateAsync(administrador);
-        }
-
         try
         {
             if (_databaseInitialized)
                 return;
 
+            // PRIMERO CREAR LAS TABLAS.
             await _database.CreateTableAsync<Socios>();
             await _database.CreateTableAsync<Ahorros>();
             await _database.CreateTableAsync<Prestamos>();
@@ -99,38 +58,84 @@ public class DatabaseService
                     "ALTER TABLE Socios ADD COLUMN Rol TEXT NOT NULL DEFAULT 'Usuario'");
             }
 
+            // ÍNDICE ÚNICO PARA EL CORREO.
             await _database.ExecuteAsync(@"
             CREATE UNIQUE INDEX IF NOT EXISTS IX_Socios_Correo
             ON Socios(Correo COLLATE NOCASE)
             WHERE Correo IS NOT NULL AND Correo != '';
         ");
 
+            // EVITAR REGISTRAR DOS VECES LA MISMA CUOTA.
             await _database.ExecuteAsync(@"
             CREATE UNIQUE INDEX IF NOT EXISTS IX_Pagos_Prestamo_Cuota
             ON Pagos(PrestamoId, NumeroCuota);
         ");
 
-            // ASIGNAR ROL DE ADMINISTRADOR
+            // RESTABLECER EL ROL DEL ADMINISTRADOR.
             await _database.ExecuteAsync(@"
             UPDATE Socios
             SET Rol = 'Administrador'
             WHERE LOWER(TRIM(Correo)) = 'lmorales@gmail.com';
         ");
 
-            // ASIGNAR CONTRASEÑA A LA CUENTA ADMINISTRADORA
+            // RESTABLECER LA CONTRASEÑA DEL ADMINISTRADOR.
             await _database.ExecuteAsync(@"
             UPDATE Socios
             SET Clave = 'CoopAdmin2026!'
             WHERE LOWER(TRIM(Correo)) = 'lmorales@gmail.com';
         ");
 
+            // AHORA VERIFICAR SI EXISTE EL ADMINISTRADOR.
+            var sociosRegistrados = await _database
+                .Table<Socios>()
+                .ToListAsync();
+
+            var administrador = sociosRegistrados.FirstOrDefault(s =>
+                string.Equals(
+                    s.Correo?.Trim(),
+                    CorreoAdministrador,
+                    StringComparison.OrdinalIgnoreCase));
+
+            // CREAR LA CUENTA SI NO EXISTE.
+            if (administrador == null)
+            {
+                administrador = new Socios
+                {
+                    Nombre = "Administrador",
+                    Apellidos = "Principal",
+                    Cedula = CedulaAdministrador,
+                    Telefono = string.Empty,
+                    Direccion = string.Empty,
+                    Correo = CorreoAdministrador,
+                    Clave = ClaveAdministrador,
+                    FechaNacimiento = DateTime.Today,
+                    FechaIngreso = DateTime.Today,
+                    TipoSocio = "Regular",
+                    Estado = "Activo",
+                    Rol = "Administrador"
+                };
+
+                await _database.InsertAsync(administrador);
+            }
+            else
+            {
+                // RESTABLECER LOS DATOS PROTEGIDOS.
+                administrador.Rol = "Administrador";
+                administrador.Clave = ClaveAdministrador;
+                administrador.Estado = "Activo";
+
+                await _database.UpdateAsync(administrador);
+            }
+
             _databaseInitialized = true;
         }
         finally
         {
+            // LIBERAR SIEMPRE EL BLOQUEO.
             _initializationLock.Release();
         }
     }
+
 
 
 
@@ -596,6 +601,148 @@ public class DatabaseService
         });
 
         return pago;
+    }
+
+
+    // ==========================================
+    // ESTADÍSTICAS FINANCIERAS
+    // ==========================================
+
+    // Obtener todos los movimientos de ahorro.
+    public async Task<List<Ahorros>> ObtenerTodosMovimientosAhorroAsync()
+    {
+        await InitializeAsync();
+
+        if (!SesionActual.EsAdministrador)
+            throw new InvalidOperationException(
+                "No tienes permiso para consultar las estadísticas financieras.");
+
+        return await _database.Table<Ahorros>()
+            .OrderByDescending(m => m.Fecha)
+            .ThenByDescending(m => m.Id)
+            .ToListAsync();
+    }
+
+    // Obtener todos los pagos registrados.
+    public async Task<List<Pagos>> ObtenerTodosPagosAsync()
+    {
+        await InitializeAsync();
+
+        if (!SesionActual.EsAdministrador)
+            throw new InvalidOperationException(
+                "No tienes permiso para consultar las estadísticas financieras.");
+
+        return await _database.Table<Pagos>()
+            .OrderByDescending(p => p.Fecha)
+            .ThenByDescending(p => p.Id)
+            .ToListAsync();
+    }
+
+    // Obtener el resumen general de las estadísticas financieras.
+    public async Task<(
+        int TotalSocios,
+        int PrestamosActivos,
+        decimal TotalDepositos,
+        decimal TotalRetiros,
+        decimal AhorrosAcumulados,
+        decimal TotalPrestado,
+        decimal SaldoPendiente,
+        decimal TotalPagos
+    )> ObtenerEstadisticasFinancierasAsync()
+    {
+        await InitializeAsync();
+
+        if (!SesionActual.EsAdministrador)
+            throw new InvalidOperationException(
+                "No tienes permiso para consultar las estadísticas financieras.");
+
+        // RECUPERAR LOS DATOS EXISTENTES.
+        var socios = await ObtenerSociosAsync();
+        var movimientos = await ObtenerTodosMovimientosAhorroAsync();
+        var prestamos = await ObtenerPrestamosAsync();
+        var pagos = await ObtenerTodosPagosAsync();
+
+        // TOTAL DE SOCIOS, EXCLUYENDO AL ADMINISTRADOR.
+        int totalSocios = socios.Count(s =>
+            !string.Equals(
+                s.Rol?.Trim(),
+                "Administrador",
+                StringComparison.OrdinalIgnoreCase));
+
+        // CALCULAR DEPÓSITOS.
+        decimal totalDepositos = movimientos
+            .Where(m => string.Equals(
+                m.Tipo?.Trim(),
+                "Depósito",
+                StringComparison.OrdinalIgnoreCase))
+            .Sum(m => m.Monto);
+
+        // CALCULAR RETIROS.
+        decimal totalRetiros = movimientos
+            .Where(m => string.Equals(
+                m.Tipo?.Trim(),
+                "Retiro",
+                StringComparison.OrdinalIgnoreCase))
+            .Sum(m => m.Monto);
+
+        // BALANCE GENERAL DE AHORROS.
+        decimal ahorrosAcumulados = totalDepositos - totalRetiros;
+
+        // PRÉSTAMOS ACTIVOS.
+        int prestamosActivos = prestamos.Count(p =>
+            p.SaldoPendiente > 0);
+
+        // TOTAL DE CAPITAL PRESTADO.
+        decimal totalPrestado = prestamos.Sum(p => p.Monto);
+
+        // SALDO PENDIENTE POR RECUPERAR.
+        decimal saldoPendiente = prestamos.Sum(p =>
+            p.SaldoPendiente);
+
+        // TOTAL DE PAGOS EFECTIVAMENTE REGISTRADOS.
+        decimal totalPagos = pagos
+            .Where(p => string.Equals(
+                p.Estado?.Trim(),
+                "Pagado",
+                StringComparison.OrdinalIgnoreCase))
+            .Sum(p => p.Monto);
+
+        return (
+            totalSocios,
+            prestamosActivos,
+            totalDepositos,
+            totalRetiros,
+            ahorrosAcumulados,
+            totalPrestado,
+            saldoPendiente,
+            totalPagos
+        );
+    }
+
+    // LIMPIAR LOS MOVIMIENTOS INCORRECTOS DE AHORROS.
+    public async Task<int> LimpiarMovimientosAhorroAsync()
+    {
+        await InitializeAsync();
+
+        if (!SesionActual.EsAdministrador)
+            throw new InvalidOperationException(
+                "Solo el administrador puede limpiar los movimientos de ahorro.");
+
+        return await _database.ExecuteAsync(
+            "DELETE FROM Ahorros;");
+    }
+
+    // LIMPIAR LOS PAGOS INCORRECTOS.
+    public async Task<int> LimpiarPagosAsync()
+    {
+        await InitializeAsync();
+
+        if (!SesionActual.EsAdministrador)
+            throw new InvalidOperationException(
+                "Solo el administrador puede limpiar los pagos.");
+
+        return await _database.ExecuteAsync(
+            "DELETE FROM Pagos;");
     }
 
 }
